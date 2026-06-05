@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/test_gmsh_reader.dir/tests/test_gmsh_reader.cpp.o -o test_gmsh_reader  -Wl,-rpath,/home/otari/my_programs/nsu_matmodel_repo/models-constructor/build libfem_core.a /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build/libmaterialModels.so

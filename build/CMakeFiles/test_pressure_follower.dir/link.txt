@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/test_pressure_follower.dir/tests/test_pressure_follower.cpp.o -o test_pressure_follower  -Wl,-rpath,/home/otari/my_programs/nsu_matmodel_repo/models-constructor/build libfem_core.a /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build/libmaterialModels.so

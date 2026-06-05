@@ -1,0 +1,12 @@
+# This is a generated file and its contents are an internal implementation detail.
+# The download step will be re-executed if anything in this file changes.
+# No other meaning or use of this file is supported.
+
+method=url
+command=/usr/bin/cmake;-DCMAKE_MESSAGE_LOG_LEVEL=VERBOSE;-P;/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/nlohmann_json_headers-populate-prefix/src/nlohmann_json_headers-populate-stamp/download-nlohmann_json_headers-populate.cmake;COMMAND;/usr/bin/cmake;-DCMAKE_MESSAGE_LOG_LEVEL=VERBOSE;-P;/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/nlohmann_json_headers-populate-prefix/src/nlohmann_json_headers-populate-stamp/verify-nlohmann_json_headers-populate.cmake;COMMAND;/usr/bin/cmake;-DCMAKE_MESSAGE_LOG_LEVEL=VERBOSE;-P;/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/nlohmann_json_headers-populate-prefix/src/nlohmann_json_headers-populate-stamp/extract-nlohmann_json_headers-populate.cmake
+source_dir=/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-src
+work_dir=/home/otari/my_programs/cpp/FEM/build/_deps
+url(s)=https://github.com/nlohmann/json/releases/download/v3.11.3/include.zip
+hash=SHA256=a22461d13119ac5c78f205d3df1db13403e58ce1bb1794edc9313677313f4a9d
+      no_extract=
+

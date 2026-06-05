@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/sweep_ny.dir/tests/beam_bending/2d/sweep_ny.cpp.o -o sweep_ny  -Wl,-rpath,/home/otari/my_programs/nsu_matmodel_repo/models-constructor/build libfem_core.a /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build/libmaterialModels.so

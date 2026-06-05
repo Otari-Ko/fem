@@ -1,0 +1,178 @@
+{
+  "_overview": [
+    "Reference example demonstrating every amplitude type and every BC kind",
+    "the bc_json parser accepts. Runs end-to-end on the cook_membrane mesh.",
+    "",
+    "Status by kind (Iter 2):",
+    "  dirichlet   - parsed AND executed by the explicit solver (active below).",
+    "  pressure    - parsed by bc_json, NOT yet wired into compileBoundarySpec",
+    "                (Iter 3 introduces the follower-pressure assembly).",
+    "  nodalForce  - parsed by bc_json, NOT yet wired (no external nodal forces",
+    "                in Iter 2).",
+    "",
+    "The pressure / nodalForce schemas are shown at the bottom of this file",
+    "in '_iter3_pending_examples' as documentation only - they are NOT inside",
+    "boundary_conditions.boundary, so running this file as-is will work."
+  ],
+
+  "mesh": {
+    "path":         "meshes/cook_membrane_2d.msh",
+    "problem_type": "plane_strain",
+    "density":      1.0e-6,
+    "default_integration": { "rule": "reduced", "hourglass": 0.2 }
+  },
+
+  "materials": {
+    "body": {
+      "type":   "neo_hookean",
+      "params": { "mu": 1.0, "k": 2.0 }
+    }
+  },
+
+  "boundary_conditions": {
+
+    "_amplitudes_doc": [
+      "Four amplitude types are recognized by bc_json. value(t) of every BC is",
+      "(baseValue from the 'value' field below) * (amplitude(t) from here).",
+      "If a BC has no 'amplitude' key, an implicit constant 1.0 is used."
+    ],
+
+    "amplitudes": {
+
+      "always_one": {
+        "_comment": "type=constant: amplitude(t) = value for all t. Same as omitting 'amplitude'.",
+        "type":  "constant",
+        "value": 1.0
+      },
+
+      "smooth_ramp": {
+        "_comment": "type=ramp: linear v0 -> v1 on [t0, t1]; clamped to v0 before t0 and to v1 after t1.",
+        "type": "ramp",
+        "t0":   0.0,
+        "t1":   0.02,
+        "v0":   0.0,
+        "v1":   1.0
+      },
+
+        "tabulated": {
+          "_comment": "type=table: piecewise-linear curve through the listed (t, v) points; clamped to first/last v outside the range. Times must be strictly increasing.",
+          "type": "table",
+          "points": [
+            [0.000, 0.0],
+            [0.005, 0.2],
+            [0.010, 0.5],
+            [0.015, 0.9],
+            [0.020, 1.0]
+          ]
+        },
+
+      "oscillating": {
+        "_comment": "type=sine: amp * sin(omega * t + phase). Here omega=314 rad/s -> period 2*pi/314 ~ 0.02 s = exactly one full cycle over t_end.",
+        "type":  "sine",
+        "omega": 314.159265,
+        "phase": 0.0,
+        "amp":   1.0
+      }
+
+    },
+
+    "_boundary_doc": [
+      "Three Dirichlet entries below cover three of the four amplitude shapes:",
+      "  - 'fixed' clamp                            (no amplitude => implicit 1.0)",
+      "  - 'loaded' y-DOF driven by smooth_ramp     (vertical pull)",
+      "  - 'loaded' x-DOF driven by oscillating     (small lateral wiggle)",
+      "",
+      "Per-component conventions:",
+      "  fix:    any subset of ['x', 'y', 'z'] - which components are pinned.",
+      "  value:  scalar (broadcast to all pinned components) OR a 3-array.",
+      "          components NOT in 'fix' are ignored regardless of 'value'.",
+      "  amplitude: optional. If absent, a constant 1.0 is used.",
+      "",
+      "The 'tabulated' amplitude defined above is intentionally unused in this",
+      "active section to avoid double-pinning loaded.x with both sine and table.",
+      "To use it, swap the loaded.x entry's amplitude to 'tabulated', or attach",
+      "it to a different mesh region."
+    ],
+
+    "boundary": [
+
+      {
+        "_comment": "Clamp: BOTH x and y components on the 'fixed' edge are held at zero. No 'amplitude' key => implicit constant amplitude of 1.0; combined with value=0 it pins the DOF to 0 for all time.",
+        "kind":  "dirichlet",
+        "group": "fixed",
+        "fix":   ["x", "y"],
+        "value": 0.0
+      },
+
+      {
+        "_comment": "Vertical pull on the 'loaded' edge: y-component grows 0 -> 2.5 along the smooth_ramp amplitude over [0, 0.02]. x-component is left FREE (not in 'fix').",
+        "kind":      "dirichlet",
+        "group":     "loaded",
+        "fix":       ["y"],
+        "value":     2.5,
+        "amplitude": "smooth_ramp"
+      },
+
+      {
+        "_comment": "Sine wiggle on the 'loaded' edge: x-component oscillates as 0.1 * sin(314 t). Demonstrates how a sine amplitude is wired in.",
+        "kind":      "dirichlet",
+        "group":     "loaded",
+        "fix":       ["x"],
+        "value":     0.1,
+        "amplitude": "oscillating"
+      }
+
+    ]
+
+  },
+
+  "time": { "dt": 2.0e-5, "t_end": 0.02 },
+
+  "output": {
+    "directory":     "out/bcs_amplitudes_reference",
+    "stem":          "ref",
+    "every_n_steps": 100,
+    "fields":        ["cauchy_stress", "von_mises"]
+  },
+
+  "_iter3_pending_examples": {
+
+    "_top_comment": [
+      "These are NOT executed by fem_run today: compileBoundarySpec throws a",
+      "runtime_error for any pressure or nodalForce entry. The bc_json parser",
+      "DOES accept the schema below and produces valid PressureBc / NodalForceBc",
+      "objects in BoundarySpec - it's just that the explicit solver has no path",
+      "to integrate them yet. They will become live when:",
+      "  pressure   - Iter 3 implements the follower-pressure assembly",
+      "               (Wriggers 4.142-4.144, integration over deformed facets).",
+      "  nodalForce - external nodal-load contribution is added to the solver",
+      "               (P(t) currently zero in Iter 1-2)."
+    ],
+
+    "pressure_example": {
+      "_comment": "Scalar pressure on a facet set. Sign convention: positive = compressive (pushes INTO the body). Direction follows the deformed-facet outward normal each step (this is the 'follower load' part).",
+      "kind":      "pressure",
+      "group":     "loaded",
+      "value":     1.0e3,
+      "amplitude": "smooth_ramp"
+    },
+
+    "nodal_force_example": {
+      "_comment": "Concentrated 3-vector force applied to every node in the named group. Useful for tip loads, point loads, prescribed reactions during validation.",
+      "kind":      "nodalForce",
+      "group":     "loaded",
+      "value":     [0.0, -100.0, 0.0],
+      "amplitude": "smooth_ramp"
+    },
+
+    "dirichlet_using_table_amplitude": {
+      "_comment": "Schema reference for a table-driven Dirichlet BC: same shape as the live entries above, just with amplitude='tabulated'. Place inside boundary_conditions.boundary and remove the conflicting sine entry to make it active.",
+      "kind":      "dirichlet",
+      "group":     "loaded",
+      "fix":       ["x"],
+      "value":     0.1,
+      "amplitude": "tabulated"
+    }
+
+  }
+}

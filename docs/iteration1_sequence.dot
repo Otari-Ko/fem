@@ -1,0 +1,31 @@
+digraph SeqOneStep {
+	rankdir=LR;
+	fontname="Helvetica";
+	node [fontname="Helvetica", shape=box, style="rounded,filled", fillcolor="#f0f0f0"];
+	edge [fontname="Helvetica", fontsize=10];
+
+	// Actors
+	User [label="Пользователь\n(test / main)", fillcolor="#e8f4e8"];
+	Solver [label="ExplicitCDSolver", fillcolor="#eaeefb"];
+	Asm [label="SerialAssembler", fillcolor="#eafbf0"];
+	Mesh [label="Mesh", fillcolor="#fbeaea"];
+	Elem [label="Element\n(Quad4/Hex8)", fillcolor="#f1eaf7"];
+	GP [label="GaussPoint", fillcolor="#eaf4fb"];
+	Mat [label="MaterialModel\n(NeoHookean)", fillcolor="#fef9e7"];
+
+	// Flow within one time step
+	User -> Solver  [label="run()"];
+	Solver -> Mesh  [label="1. предиктор: u += dt·v + 0.5·dt²·a"];
+	Solver -> Solver [label="2. applyDisplacementBCs"];
+	Solver -> Asm   [label="3. assembleInternalForce(mesh, fInt)"];
+	Asm -> Mesh     [label="elements(), X0, u, material"];
+	Asm -> Elem     [label="computeInternalForce(...)"];
+	Elem -> GP      [label="dNdxi(), weight(), state()"];
+	Elem -> Mat     [label="computeStressPk1st(F, state)"];
+	Mat -> Elem     [label="Pk1st"];
+	Elem -> Asm     [label="fLocal (8/24)"];
+	Asm -> Solver   [label="fInt (global)"];
+	Solver -> Mesh  [label="4. a = -fInt/M;  v += 0.5·dt·(a_n+a_{n+1})"];
+	Solver -> Solver [label="5. applyKinematicBCs"];
+	Solver -> User  [label="snapshot callback (VtkWriter)"];
+}

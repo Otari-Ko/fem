@@ -1,0 +1,1 @@
+/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/fem_run.dir/apps/fem_run.cpp.o -o fem_run  -Wl,-rpath,/home/otari/my_programs/nsu_matmodel_repo/models-constructor/build libfem_core.a /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build/libmaterialModels.so

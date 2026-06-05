@@ -1,0 +1,107 @@
+{
+  "_comment": [
+    "Quarter-cylinder vessel segment under pulsatile internal pressure.",
+    "MODEL VALUES — picked round to make the deformation easily visible",
+    "in ParaView; not tuned to a specific aortic geometry/material.",
+    "",
+    "Units: mm-MPa-tonne-s consistent system.",
+    "  length  [mm],   stress  [MPa],   force [N],",
+    "  density [tonne/mm^3 = 1e-12 * (kg/m^3)],   time [s].",
+    "",
+    "Geometry: a=10 mm, b=12 mm, L=30 mm (= 3*a). 4x30x12 = 1440 Hex8.",
+    "Material: NeoHookean rubber-like, G = 1 MPa, K = 10 MPa (K = 10*G),",
+    "          rho = 1e-9 tonne/mm^3.",
+    "BCs:",
+    "  - clamped on BOTH ends (z=0 and z=L): all DOFs fixed.",
+    "  - symmetry on theta=0 cut (y=0 plane): u_y = 0.",
+    "  - symmetry on theta=pi/2 cut (x=0 plane): u_x = 0.",
+    "  - inner wall: pulsatile pressure",
+    "        p(t) = warmup(t) * p_mean + p_amp * sin(omega * t)",
+    "    with p_mean = 0.05  MPa,",
+    "         p_amp  = 0.025 MPa,",
+    "         omega  = 2*pi rad/s (1 Hz),",
+    "         warmup(t) — linear ramp 0 -> 1 over [0, 50 ms].",
+    "    The warmup avoids the step-on shock at t=0 that otherwise",
+    "    excites the radial breathing mode (~860 Hz) and rings without",
+    "    damping. Steady-state range: 0.025 to 0.075 MPa, always > 0.",
+    "    Estimated peak hoop strain ~ p*a/(E*h) ~ 0.13 -> clearly visible.",
+    "    Implemented as TWO PressureBcs on the same group:",
+    "      (a) constant component multiplied by 'warmup',",
+    "      (b) sinusoidal component (amplitude='pulse'). phase=0 makes",
+    "          the pulse force itself zero at t=0, no extra ramp needed.",
+    "Time:",
+    "  CFL: c_L = sqrt((K + 4G/3)/rho) = sqrt(11.33/1e-9) = 106500 mm/s,",
+    "       h_min = 0.5 mm  ->  dt_max ~ 1.88e-6 s, use 1.5e-6 s.",
+    "  3 periods at 1 Hz -> tEnd = 3 s -> 2.0e6 steps."
+  ],
+
+  "mesh": {
+    "path":         "aorta.msh",
+    "problem_type": "three_dimensional",
+    "density":      1.0e-9,
+    "default_integration": {
+      "rule":      "reduced",
+      "hourglass": 0.05
+    }
+  },
+
+  "materials": {
+    "body": {
+      "type":   "neo_hookean",
+      "params": { "mu": 1.0, "k": 10.0 }
+    }
+  },
+
+  "boundary_conditions": {
+
+    "amplitudes": {
+      "warmup": {
+        "_comment": "Linear ramp 0 -> 1 over the first 50 ms (~40 natural periods of the radial breathing mode). Used on the CONSTANT pressure component to avoid the step-on shock at t=0.",
+        "type": "ramp",
+        "t0":   0.0,
+        "t1":   0.05,
+        "v0":   0.0,
+        "v1":   1.0
+      },
+      "pulse": {
+        "_comment": "amp * sin(omega*t + phase). omega = 2*pi (1 Hz). phase=0 -> sin(0)=0, so the sinusoidal force is already zero at t=0; no extra ramp needed.",
+        "type":  "sine",
+        "omega": 6.2831853072,
+        "phase": 0.0,
+        "amp":   1.0
+      }
+    },
+
+    "boundary": [
+      { "_comment": "Clamped on both z=0 and z=L (single physical group).",
+        "kind": "dirichlet", "group": "clamped",
+        "fix":  ["x", "y", "z"], "value": 0.0 },
+
+      { "_comment": "Symmetry plane y=0 (theta=0 cut): u_y = 0.",
+        "kind": "dirichlet", "group": "symY0",
+        "fix":  ["y"], "value": 0.0 },
+
+      { "_comment": "Symmetry plane x=0 (theta=pi/2 cut): u_x = 0.",
+        "kind": "dirichlet", "group": "symX0",
+        "fix":  ["x"], "value": 0.0 },
+
+      { "_comment": "Mean pressure, 0.05 MPa, gently ramped in over 50 ms to avoid the step-on shock at t=0.",
+        "kind": "pressure", "group": "innerWall",
+        "value": 0.05, "amplitude": "warmup" },
+
+      { "_comment": "Sinusoidal pulse, peak 0.025 MPa.",
+        "kind": "pressure", "group": "innerWall",
+        "value": 0.025, "amplitude": "pulse" }
+    ]
+  },
+
+  "time": { "dt": 1.5e-6, "t_end": 3.0 },
+
+  "output": {
+    "_comment": "Snapshot every 200 steps = 0.3 ms simulation time, ~4 snapshots per natural breathing period (~1.2 ms). Use this dense sampling to *see* the real motion. Total = 10000 snapshots = ~1.7 GB on disk; bump back to 10000 (= 15 ms / snapshot) once the dynamics is understood.",
+    "directory":     "out",
+    "stem":          "aorta",
+    "every_n_steps": 200,
+    "fields":        ["cauchy_stress", "von_mises"]
+  }
+}

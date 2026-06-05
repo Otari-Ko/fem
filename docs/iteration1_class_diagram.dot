@@ -1,0 +1,114 @@
+digraph FEM_Iteration1 {
+	rankdir=TB;
+	compound=true;
+	fontname="Helvetica";
+	node [fontname="Helvetica", shape=record, style="filled", fillcolor="#f7f7f7", color="#333333"];
+	edge [fontname="Helvetica", fontsize=10, color="#333333"];
+
+	// ---------- Material ----------
+	subgraph cluster_material {
+		label = "material";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#fef9e7";
+
+		MaterialState [label="{\N|(base)\l+ virtual ~dtor\l}"];
+		MaterialModel [label="{\N|\«abstract\»\l+ computeStressPk2nd(F, state)\l+ createState()\l+ density()\l+ waveSpeed()\l}", fillcolor="#fff3b0"];
+		NeoHookean [label="{\N|- lambda_, mu_, rho_\l+ computeStressPk2nd(F, state)\l+ waveSpeed()\l}", fillcolor="#d6eadf"];
+	}
+
+	// ---------- Quadrature ----------
+	subgraph cluster_quadrature {
+		label = "quadrature";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#eaf4fb";
+
+		Quadrature [label="{\N|\«struct\» (POD)\l+ points: vector\<Point\>\l+ dim: int\l|produced by free factories:\l\ \ quadratureQuad1Pt()\l\ \ quadratureHex1Pt()\l}", fillcolor="#cfe7f7"];
+		GaussPoint [label="{\N|- xi_, weight_\l- N_, dNdxi_ (cache)\l- state_: MaterialState\l+ state(): ref\l+ setShapeCache(N, dNdxi)\l+ attachState(s)\l}"];
+	}
+
+	// ---------- Element ----------
+	subgraph cluster_element {
+		label = "element";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#f1eaf7";
+
+		Element [label="{\N|\«abstract\»\l# numNodes_, dim_\l# nodeIds_\l# gaussPoints_\l+ evalShapeFunctions(xi, N, dNdxi)\l+ computeInternalForce(...)\l+ computeLumpedMass(...)\l+ attachMaterial(mat)\l}", fillcolor="#dcc7e8"];
+		Quad4 [label="{\N|4 nodes, 2D, plane strain\l}", fillcolor="#e9d4f2"];
+		Hex8  [label="{\N|8 nodes, 3D\l}", fillcolor="#e9d4f2"];
+	}
+
+	// ---------- Mesh ----------
+	subgraph cluster_mesh {
+		label = "mesh";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#fbeaea";
+
+		Mesh [label="{\N|- dim_\l- X0_, u_, v_, a_\l- elements_\l- material_\l+ accessors\l}"];
+	}
+
+	// ---------- Assembler ----------
+	subgraph cluster_assembler {
+		label = "assembler";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#eafbf0";
+
+		Assembler [label="{\N|\«abstract\»\l+ assembleInternalForce(mesh, fInt)\l+ assembleLumpedMass(mesh, mDiag)\l}", fillcolor="#c6eacd"];
+		SerialAssembler [label="{\N|serial loop\l}"];
+	}
+
+	// ---------- Solver ----------
+	subgraph cluster_solver {
+		label = "solver";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#eaeefb";
+
+		BoundaryConditions [label="{\N|\«struct\»\l+ fixedDofs\l+ prescribedVel\l}"];
+		TimeStepping [label="{\N|\«struct\»\l+ dt, tEnd, outputEvery\l}"];
+		ExplicitCDSolver [label="{\N|- mesh_, assembler_\l- bcs_, ts_, mDiag_\l+ run()\l+ setSnapshotCallback(cb)\l}"];
+	}
+
+	// ---------- IO ----------
+	subgraph cluster_io {
+		label = "io";
+		style = "rounded,filled";
+		color = "#666666";
+		fillcolor = "#fbf0ea";
+
+		VtkWriter [label="{\N|+ writeSnapshot(mesh, step, t)\l+ finalize()\l}"];
+	}
+
+	// ---------- Inheritance (empty arrowheads) ----------
+	edge [arrowhead="onormal", style="solid", color="#1f4e79"];
+	NeoHookean         -> MaterialModel;
+	Quad4              -> Element;
+	Hex8               -> Element;
+	SerialAssembler    -> Assembler;
+
+	// ---------- Composition (filled diamond, strong ownership) ----------
+	edge [arrowhead="diamond", style="solid", color="#8b0000"];
+	Element -> GaussPoint       [label="owns N", dir=back, arrowtail="diamond", arrowhead="none"];
+	GaussPoint -> MaterialState [label="owns",   dir=back, arrowtail="diamond", arrowhead="none"];
+	Mesh -> Element             [label="owns N", dir=back, arrowtail="diamond", arrowhead="none"];
+
+	// ---------- Aggregation / shared reference (open diamond) ----------
+	edge [arrowhead="odiamond", style="solid", color="#555555"];
+	Mesh -> MaterialModel       [label="shared_ptr", dir=back, arrowtail="odiamond", arrowhead="none"];
+
+	// ---------- Usage / dependency (dashed) ----------
+	edge [style="dashed", arrowhead="open", color="#555555"];
+	Element          -> Quadrature         [label="consumes in ctor"];
+	ExplicitCDSolver -> Mesh               [label="mutates"];
+	ExplicitCDSolver -> Assembler          [label="uses"];
+	ExplicitCDSolver -> BoundaryConditions [style="dashed"];
+	ExplicitCDSolver -> TimeStepping       [style="dashed"];
+	Assembler        -> Mesh               [label="reads / writes"];
+	Assembler        -> Element            [label="calls compute"];
+	VtkWriter        -> Mesh               [label="reads"];
+	Element          -> MaterialModel      [label="computeStressPk2nd", style="dashed"];
+}

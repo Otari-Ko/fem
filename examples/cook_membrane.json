@@ -1,0 +1,41 @@
+{
+  "_comment": "Cook's membrane — classical bending benchmark. Plane strain, linear quad mesh, soft Neo-Hookean. Right edge is pulled vertically via a half-cosine ramp; left edge is clamped.",
+
+  "mesh": {
+    "path":         "meshes/cook_membrane_2d.msh",
+    "problem_type": "plane_strain",
+    "density":      1.0e-6,
+    "default_integration": {
+      "rule":      "reduced",
+      "hourglass": 0.2
+    }
+  },
+
+  "_material_binding_note": "Single material below is bound to every element regardless of gmsh group name (1-material policy). The key 'body' happens to match the gmsh volume PhysicalGroup, but it is not required to. With >= 2 materials, names would have to match the gmsh groups exactly. Note: density is NOT a material parameter — it lives in mesh.density above as a body-level scalar.",
+
+  "materials": {
+    "body": {
+      "type":   "neo_hookean",
+      "params": { "mu": 1.0, "k": 2.0 }
+    }
+  },
+
+  "boundary_conditions": {
+    "amplitudes": {
+      "ramp": { "type": "ramp", "t0": 0.0, "t1": 2.0, "v0": 0.0, "v1": 1.0 }
+    },
+    "boundary": [
+      { "kind": "dirichlet", "group": "fixed",  "fix": ["x", "y"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "loaded", "fix": ["y"],      "value": 5.0, "amplitude": "ramp" }
+    ]
+  },
+
+  "time": { "dt": 2.0e-5, "t_end": 0.02 },
+
+  "output": {
+    "directory":     "out/cook_membrane",
+    "stem":          "cook",
+    "every_n_steps": 100,
+    "fields":        ["cauchy_stress", "von_mises"]
+  }
+}

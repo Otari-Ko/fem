@@ -1,0 +1,232 @@
+#include "io/json/config.h"
+
+#include <cmath>
+#include <fstream>
+#include <stdexcept>
+#include <utility>
+
+#include "io/output_fields_standard.h"
+#include "material/mct_adapter.h"
+#include "material/neo_hookean.h"
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+namespace {
+
+// ---------------------------------------------------------------------------
+// Section parsers (file-static helpers). Each takes the relevant JSON
+// sub-object plus, when needed, the directory of the top-level config so
+// relative paths can be resolved without polluting upper layers.
+// ---------------------------------------------------------------------------
+
+ProblemType parseProblemType(const std::string& s)
+{
+	if (s == "plane_strain")       return ProblemType::PlaneStrain;
+	if (s == "plane_stress")       return ProblemType::PlaneStress;
+	if (s == "axisymmetric")       return ProblemType::Axisymmetric;
+	if (s == "three_dimensional")  return ProblemType::ThreeDimensional;
+	throw std::invalid_argument("Unknown problem_type: '" + s + "'");
+}
+
+// Build a single MaterialModel from a JSON entry of the form
+//   { "type": "...", "params": {...} }   (or "config_path" for "mct").
+std::shared_ptr<MaterialModel> buildMaterial(
+	const json& j, const fs::path& configDir)
+{
+	const std::string type = j.at("type").get<std::string>();
+
+	if (type == "neo_hookean") {
+		const auto& p = j.at("params");
+		const double mu = p.at("mu").get<double>();
+		const double k  = p.at("k") .get<double>();
+		// Note: rho is NOT here — density is a body property under
+		// "mesh.density" (see material_model.h for the rationale).
+		return std::make_shared<NeoHookean>(mu, k);
+	}
+
+	if (type == "mct") {
+		// MCT adapter: external MCT JSON config under
+		//   { "config_path": "..." }
+		// resolved against the directory of THIS config file. The MCT
+		// JSON schema (one `"models"` array of model-type / parameters
+		// objects) is the same one the MCT CLI tools use.
+		const auto& p = j.at("params");
+		const fs::path mctConfigPath =
+			configDir / p.at("config_path").get<std::string>();
+		return std::make_shared<MctAdapter>(mctConfigPath);
+	}
+
+	throw std::invalid_argument("Unknown material type: '" + type + "'");
+}
+
+std::vector<std::unique_ptr<OutputField>> buildOutputFields(const json& list)
+{
+	std::vector<std::unique_ptr<OutputField>> out;
+	out.reserve(list.size());
+	for (const auto& entry : list) {
+		const std::string name = entry.get<std::string>();
+		if      (name == "cauchy_stress") out.push_back(std::make_unique<CauchyStressField>());
+		else if (name == "von_mises")     out.push_back(std::make_unique<VonMisesField>());
+		else throw std::invalid_argument("Unknown output field: '" + name + "'");
+	}
+	return out;
+}
+
+MeshConfig parseMesh(const json& j, const fs::path& configDir)
+{
+	MeshConfig cfg;
+	cfg.path = configDir / j.at("path").get<std::string>();
+	cfg.problemTypeName = j.at("problem_type").get<std::string>();
+	cfg.problemType     = parseProblemType(cfg.problemTypeName);
+
+	cfg.density = j.at("density").get<double>();
+	if (!(cfg.density > 0.0)) {
+		throw std::invalid_argument("mesh.density must be positive");
+	}
+
+	const auto& jInt = j.at("default_integration");
+	cfg.integrationRule = jInt.at("rule").get<std::string>();
+	if      (cfg.integrationRule == "reduced") cfg.reducedIntegration = true;
+	else if (cfg.integrationRule == "full")    cfg.reducedIntegration = false;
+	else throw std::invalid_argument(
+		"default_integration.rule must be 'reduced' or 'full', got '"
+		+ cfg.integrationRule + "'");
+	cfg.hourglassStiffness = jInt.value("hourglass", 0.0);
+
+	if (!cfg.reducedIntegration && cfg.hourglassStiffness != 0.0) {
+		throw std::invalid_argument(
+			"default_integration.hourglass must be 0 when rule='full'");
+	}
+	return cfg;
+}
+
+std::vector<MaterialEntry> parseMaterials(
+	const json& j, const fs::path& configDir)
+{
+	if (!j.is_object() || j.empty()) {
+		throw std::invalid_argument(
+			"\"materials\" must be a non-empty object whose keys match "
+			"the gmsh volume PhysicalGroup names");
+	}
+
+	// Cardinality is NOT validated here — the parser only constructs
+	// MaterialEntries. The actual binding policy (1 material → apply to
+	// all regardless of names; ≥2 materials → name match against gmsh
+	// volume groups) is enforced by the caller (fem_run) where it has
+	// access to mesh metadata.
+	std::vector<MaterialEntry> out;
+	out.reserve(j.size());
+	for (auto it = j.begin(); it != j.end(); ++it) {
+		MaterialEntry e;
+		e.name     = it.key();
+		e.typeName = it.value().at("type").get<std::string>();
+		e.model    = buildMaterial(it.value(), configDir);
+		out.push_back(std::move(e));
+	}
+	return out;
+}
+
+TimeConfig parseTime(const json& j)
+{
+	TimeConfig cfg;
+	cfg.dt    = j.at("dt")   .get<double>();
+	cfg.tEnd  = j.at("t_end").get<double>();
+	if (!(cfg.dt > 0.0)) {
+		throw std::invalid_argument("time.dt must be positive");
+	}
+	if (!(cfg.tEnd > 0.0)) {
+		throw std::invalid_argument("time.t_end must be positive");
+	}
+	cfg.nSteps = static_cast<int>(std::ceil(cfg.tEnd / cfg.dt));
+	return cfg;
+}
+
+OutputConfig parseOutput(const json& j, const fs::path& configDir)
+{
+	OutputConfig cfg;
+	cfg.directory   = configDir / j.at("directory").get<std::string>();
+	cfg.stem        = j.at("stem").get<std::string>();
+	cfg.everyNSteps = j.at("every_n_steps").get<int>();
+	if (cfg.everyNSteps <= 0) {
+		throw std::invalid_argument("output.every_n_steps must be > 0");
+	}
+	if (j.contains("fields")) {
+		cfg.fields = buildOutputFields(j.at("fields"));
+	}
+	return cfg;
+}
+
+ProbesConfig parseProbes(const json& j, const fs::path& configDir)
+{
+	ProbesConfig cfg;
+	cfg.csvPath = configDir / j.at("csv").get<std::string>();
+	cfg.everyNSteps = j.at("every_n_steps").get<int>();
+	if (cfg.everyNSteps <= 0) {
+		throw std::invalid_argument("probes.every_n_steps must be > 0");
+	}
+
+	const auto& fields = j.at("fields");
+	if (!fields.is_array() || fields.empty()) {
+		throw std::invalid_argument(
+			"probes.fields must be a non-empty array");
+	}
+	cfg.specs.reserve(fields.size());
+	for (const auto& s : fields) {
+		ProbeSpec spec;
+		spec.type      = s.at("type").get<std::string>();
+		spec.name      = s.at("name").get<std::string>();
+		spec.nodeSet   = s.at("node_set").get<std::string>();
+		spec.component = s.at("component").get<int>();
+		if (spec.component < 0 || spec.component > 2) {
+			throw std::invalid_argument(
+				"probes.fields[].component must be 0, 1 or 2");
+		}
+		if (spec.type != "reaction" && spec.type != "displacement") {
+			throw std::invalid_argument(
+				"unknown probe type '" + spec.type
+				+ "' — supported: reaction, displacement");
+		}
+		cfg.specs.push_back(std::move(spec));
+	}
+	return cfg;
+}
+
+} // namespace
+
+// ---------------------------------------------------------------------------
+// Public entry point: parse the JSON file as a whole.
+// ---------------------------------------------------------------------------
+RunConfig loadRunConfig(const fs::path& configPath)
+{
+	RunConfig cfg;
+	cfg.configPath = fs::absolute(configPath);
+	cfg.configDir  = cfg.configPath.parent_path();
+
+	json j;
+	{
+		std::ifstream is(cfg.configPath);
+		if (!is) {
+			throw std::runtime_error(
+				"loadRunConfig: cannot open " + cfg.configPath.string());
+		}
+		try {
+			is >> j;
+		} catch (const json::parse_error& e) {
+			throw std::runtime_error(
+				"loadRunConfig: JSON parse error in "
+				+ cfg.configPath.string() + ": " + e.what());
+		}
+	}
+
+	cfg.mesh            = parseMesh    (j.at("mesh"),                 cfg.configDir);
+	cfg.materials       = parseMaterials(j.at("materials"),           cfg.configDir);
+	cfg.boundarySection = j.at("boundary_conditions");  // raw, bc_json digests it
+	cfg.time            = parseTime    (j.at("time"));
+	cfg.output          = parseOutput  (j.at("output"), cfg.configDir);
+	if (j.contains("probes")) {
+		cfg.probes = parseProbes(j.at("probes"), cfg.configDir);
+	}
+
+	return cfg;
+}

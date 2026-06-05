@@ -1,0 +1,730 @@
+Start testing: May 27 16:10 +07
+----------------------------------------------------------
+1/24 Testing: test_uniaxial_2d
+1/24 Test: test_uniaxial_2d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_uniaxial_2d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_uniaxial_2d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_uniaxial_2d (plane-strain, lateral-confined) ===
+  lambda_1           = 1.5000
+  Pk1st_11 analyt.   = 5.776006e+05
+  Pk1st_11 simulated = 5.776006e+05
+  Pk1st_22 analyt.   = 4.995201e+05
+  Pk1st_22 simulated = 4.995201e+05
+  rel error Pk1st_11 = 8.062e-16
+  rel error Pk1st_22 = 1.864e-15
+PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_uniaxial_2d" end time: May 27 16:10 +07
+"test_uniaxial_2d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+2/24 Testing: test_uniaxial_3d
+2/24 Test: test_uniaxial_3d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_uniaxial_3d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_uniaxial_3d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_uniaxial_3d (3D, lateral-confined) ===
+  lambda_1            = 1.5000
+  Pk1st_11 analyt.    = 5.776006e+05
+  Pk1st_11 simulated  = 5.776006e+05
+  Pk1st_22 analyt.    = 4.995201e+05
+  Pk1st_22 simulated  = 4.995201e+05
+  Pk1st_33 simulated  = 4.995201e+05
+  rel error 11/22/33  = 8.062e-16 / 1.864e-15 / 1.864e-15
+PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_uniaxial_3d" end time: May 27 16:10 +07
+"test_uniaxial_3d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+3/24 Testing: test_quadrature
+3/24 Test: test_quadrature
+Command: "/home/otari/my_programs/cpp/FEM/build/test_quadrature"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_quadrature" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_quadrature ===
+
+Quad1Pt (1 point(s), dim=2):
+  ok:   sum of weights = 4 (parent area)               4.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi = 0 (odd, center sample)                0.000000000000000e+00  (err 0.00e+00)
+  ok:   int eta = 0 (odd, center sample)               0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi*eta = 0 (odd product)                   0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^2 = 0 (1-pt inexact; exact is 4/3)      0.000000000000000e+00  (err 0.00e+00)
+
+Quad2x2 (4 point(s), dim=2):
+  ok:   sum of weights = 4 (parent area)               4.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi = 0                                     0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^2 = 4/3 (degree 2, exact)               1.333333333333334e+00  (err 4.44e-16)
+  ok:   int xi^2 * eta^2 = 4/9 (degree 4 total, exact)  4.444444444444447e-01  (err 2.78e-16)
+  ok:   int xi^3 = 0 (odd)                             0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^3 * eta = 0 (odd)                       0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^4 = 4/9 (2x2 inexact; exact is 4/5)     4.444444444444447e-01  (err 2.78e-16)
+
+Hex1Pt (1 point(s), dim=3):
+  ok:   sum of weights = 8 (parent volume)             8.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi = 0                                     0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi*eta*zeta = 0                            0.000000000000000e+00  (err 0.00e+00)
+
+Line1Pt (1 point(s), dim=1):
+  ok:   sum of weights = 2 (parent length)             2.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi = 0 (odd, center sample)                0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^2 = 0 (1-pt inexact; exact is 2/3)      0.000000000000000e+00  (err 0.00e+00)
+
+Line2Pt (2 point(s), dim=1):
+  ok:   sum of weights = 2 (parent length)             2.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi = 0                                     0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^2 = 2/3 (degree 2, exact)               6.666666666666669e-01  (err 2.22e-16)
+  ok:   int xi^3 = 0 (odd)                             0.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^4 = 2/9 (2-pt inexact; exact is 2/5)    2.222222222222223e-01  (err 1.39e-16)
+
+Hex2x2x2 (8 point(s), dim=3):
+  ok:   sum of weights = 8 (parent volume)             8.000000000000000e+00  (err 0.00e+00)
+  ok:   int xi^2 = 8/3 (exact)                         2.666666666666667e+00  (err 8.88e-16)
+  ok:   int xi^2 * eta^2 * zeta^2 = 8/27 (exact)       2.962962962962966e-01  (err 2.78e-16)
+  ok:   int xi^3 * eta^3 * zeta^3 = 0 (odd)            0.000000000000000e+00  (err 0.00e+00)
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_quadrature" end time: May 27 16:10 +07
+"test_quadrature" time elapsed: 00:00:00
+----------------------------------------------------------
+
+4/24 Testing: test_uniaxial_multi_2d
+4/24 Test: test_uniaxial_multi_2d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_uniaxial_multi_2d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_uniaxial_multi_2d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_uniaxial_multi_2d (2x2 Quad4 grid, lateral-confined) ===
+  num elements        = 4
+  num nodes           = 9
+  lambda_1            = 1.5000
+  Pk1st_11 analyt.    = 5.776006e+05
+  Pk1st_11 simulated  = 5.776006e+05
+  Pk1st_22 analyt.    = 4.995201e+05
+  Pk1st_22 simulated  = 4.995201e+05
+  rel error 11 / 22   = 8.062e-16 / 1.864e-15
+PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_uniaxial_multi_2d" end time: May 27 16:10 +07
+"test_uniaxial_multi_2d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+5/24 Testing: test_uniaxial_multi_3d
+5/24 Test: test_uniaxial_multi_3d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_uniaxial_multi_3d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_uniaxial_multi_3d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_uniaxial_multi_3d (2x2x2 Hex8 grid, lateral-confined) ===
+  num elements        = 8
+  num nodes           = 27
+  lambda_1            = 1.5000
+  Pk1st_11 analyt.    = 5.776006e+05
+  Pk1st_11 simulated  = 5.776006e+05
+  Pk1st_22 analyt.    = 4.995201e+05
+  Pk1st_22 simulated  = 4.995201e+05
+  Pk1st_33 simulated  = 4.995201e+05
+  rel error 11/22/33  = 8.062e-16 / 1.864e-15 / 1.864e-15
+PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_uniaxial_multi_3d" end time: May 27 16:10 +07
+"test_uniaxial_multi_3d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/24 Testing: test_hourglass
+6/24 Test: test_hourglass
+Command: "/home/otari/my_programs/cpp/FEM/build/test_hourglass"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_hourglass" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_hourglass ===
+
+Quad4 (Dim=2, NumNodes=4):
+  ok:   zero deformation -> f_hg = 0                         err 0.000e+00
+  ok:   pure translation -> f_hg = 0                         err 5.551e-17
+  ok:   pure rotation -> f_hg = 0                            err 1.110e-16
+  ok:   uniform stretch -> f_hg = 0                          err 0.000e+00
+  ok:   combined affine motion -> f_hg = 0                   err 2.220e-16
+  ok:   hourglass x-mode -> f_hg matches expected            err 8.327e-17
+  ok:   hourglass sum fx = 0 (self-equilibrated)             err 1.110e-16
+  ok:   hourglass sum fy = 0 (self-equilibrated)             err 0.000e+00
+
+Hex8 (Dim=3, NumNodes=8):
+  ok:   zero deformation -> f_hg = 0                         err 0.000e+00
+  ok:   pure translation -> f_hg = 0                         err 5.551e-17
+  ok:   pure rotation (z-axis) -> f_hg = 0                   err 1.110e-16
+  ok:   uniform stretch -> f_hg = 0                          err 0.000e+00
+  ok:   combined rotation+stretch+trans -> f_hg = 0          err 1.110e-16
+  ok:   hourglass eta*zeta mode in x -> f_hg matches         err 8.327e-17
+  ok:   hourglass sum fx = 0                                 err 2.220e-16
+  ok:   hourglass sum fy = 0                                 err 0.000e+00
+  ok:   hourglass sum fz = 0                                 err 0.000e+00
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_hourglass" end time: May 27 16:10 +07
+"test_hourglass" time elapsed: 00:00:00
+----------------------------------------------------------
+
+7/24 Testing: test_element_equilibrium
+7/24 Test: test_element_equilibrium
+Command: "/home/otari/my_programs/cpp/FEM/build/test_element_equilibrium"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_element_equilibrium" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_element_equilibrium ===
+
+Quad4 (2D, plane strain, 2x2 integration):
+  ok:   Quad4 sum fx = 0                             err 1.455e-11
+  ok:   Quad4 sum fy = 0                             err 2.910e-11
+  ok:   Quad4 sum moment_z = 0                       err 2.910e-11
+
+Hex8 (3D, 2x2x2 integration):
+  ok:   Hex8 sum fx = 0                              err 1.455e-11
+  ok:   Hex8 sum fy = 0                              err 2.910e-11
+  ok:   Hex8 sum fz = 0                              err 4.366e-11
+  ok:   Hex8 sum moment_x = 0                        err 4.366e-11
+  ok:   Hex8 sum moment_y = 0                        err 0.000e+00
+  ok:   Hex8 sum moment_z = 0                        err 5.821e-11
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_element_equilibrium" end time: May 27 16:10 +07
+"test_element_equilibrium" time elapsed: 00:00:00
+----------------------------------------------------------
+
+8/24 Testing: test_patch_2d
+8/24 Test: test_patch_2d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_patch_2d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_patch_2d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_patch_2d ===
+
+Prescribed u = A X, A = [[0.10 0.02], [-0.03 0.08]]
+Interior node 4 residual: f_int = (-7.276e-12, 1.455e-11)
+Tolerance: 1.0e-07
+
+PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_patch_2d" end time: May 27 16:10 +07
+"test_patch_2d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+9/24 Testing: test_patch_3d
+9/24 Test: test_patch_3d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_patch_3d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_patch_3d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_patch_3d ===
+
+Interior node 13 residual: f_int = (5.457e-12, 5.457e-12, 3.638e-12)
+Tolerance: 1.0e-07
+
+PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_patch_3d" end time: May 27 16:10 +07
+"test_patch_3d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+10/24 Testing: test_planestress_2d
+10/24 Test: test_planestress_2d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_planestress_2d"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_planestress_2d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_planestress_2d (iso-vol NeoHookean) ===
+
+lambda_1 = 1.2000,  F_33 (ref Newton) = 0.922505
+Pk1st_11 ref / sim  = 1.763998e+05 / 1.763998e+05   rel err = 1.650e-16
+Pk1st_22 ref / sim  = 5.354452e+04 / 5.354452e+04   rel err = 0.000e+00
+
+PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_planestress_2d" end time: May 27 16:10 +07
+"test_planestress_2d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+11/24 Testing: test_axisymmetric_patch
+11/24 Test: test_axisymmetric_patch
+Command: "/home/otari/my_programs/cpp/FEM/build/test_axisymmetric_patch"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_axisymmetric_patch" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_axisymmetric_patch ===
+
+Uniform radial stretch lambda = 1.100
+Interior node 4 residual: f_int = (-2.910e-10, 1.164e-10)
+Tolerance: 1.0e-07
+
+PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_axisymmetric_patch" end time: May 27 16:10 +07
+"test_axisymmetric_patch" time elapsed: 00:00:00
+----------------------------------------------------------
+
+12/24 Testing: test_reaction_probe
+12/24 Test: test_reaction_probe
+Command: "/home/otari/my_programs/cpp/FEM/build/test_reaction_probe"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_reaction_probe" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+test_reaction_probe: PASS  (rows=1001, F=6.333e+04, u=5.000e-02)
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_reaction_probe" end time: May 27 16:10 +07
+"test_reaction_probe" time elapsed: 00:00:00
+----------------------------------------------------------
+
+13/24 Testing: test_amplitude_curve
+13/24 Test: test_amplitude_curve
+Command: "/home/otari/my_programs/cpp/FEM/build/test_amplitude_curve"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_amplitude_curve" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+PASS: all four AmplitudeCurve types
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_amplitude_curve" end time: May 27 16:10 +07
+"test_amplitude_curve" time elapsed: 00:00:00
+----------------------------------------------------------
+
+14/24 Testing: test_bc_json
+14/24 Test: test_bc_json
+Command: "/home/otari/my_programs/cpp/FEM/build/test_bc_json"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_bc_json" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+PASS: BC JSON parser
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_bc_json" end time: May 27 16:10 +07
+"test_bc_json" time elapsed: 00:00:00
+----------------------------------------------------------
+
+15/24 Testing: test_dirichlet_via_spec
+15/24 Test: test_dirichlet_via_spec
+Command: "/home/otari/my_programs/cpp/FEM/build/test_dirichlet_via_spec"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_dirichlet_via_spec" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_dirichlet_via_spec ===
+  Pk1st_11 analyt.   = 5.776006e+05
+  Pk1st_11 simulated = 5.776006e+05
+  rel error          = 2.015e-16
+PASS
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_dirichlet_via_spec" end time: May 27 16:10 +07
+"test_dirichlet_via_spec" time elapsed: 00:00:00
+----------------------------------------------------------
+
+16/24 Testing: test_gmsh_reader
+16/24 Test: test_gmsh_reader
+Command: "/home/otari/my_programs/cpp/FEM/build/test_gmsh_reader"
+Directory: /home/otari/my_programs/cpp/FEM
+"test_gmsh_reader" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_gmsh_reader ===
+  nodes              = 473
+  elements           = 427
+  |fixed|  nodes     = 23
+  |loaded| nodes     = 9
+  |body|   nodes     = 473
+  |fixed|  facets    = 22
+  |loaded| facets    = 8
+PASS
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_gmsh_reader" end time: May 27 16:10 +07
+"test_gmsh_reader" time elapsed: 00:00:00
+----------------------------------------------------------
+
+17/24 Testing: test_multi_material_2d
+17/24 Test: test_multi_material_2d
+Command: "/home/otari/my_programs/cpp/FEM/build/test_multi_material_2d"
+Directory: /home/otari/my_programs/cpp/FEM
+"test_multi_material_2d" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+test_multi_material_2d: PASS (0 failures)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_multi_material_2d" end time: May 27 16:10 +07
+"test_multi_material_2d" time elapsed: 00:00:00
+----------------------------------------------------------
+
+18/24 Testing: test_line2_surface
+18/24 Test: test_line2_surface
+Command: "/home/otari/my_programs/cpp/FEM/build/test_line2_surface"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_line2_surface" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_line2_surface ===
+
+edge (1,0)-(2,0), 1-pt rule, p=1:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = +p*L = +1                                      1.000000000000000e+00
+  ok:   equal split: f0_x = f1_x = 0                             0.000000000000000e+00
+  ok:   equal split: f0_y = f1_y = +0.5                          5.000000000000000e-01
+  ok:   equal split: f1_y = +0.5                                 5.000000000000000e-01
+
+edge (1,0)-(2,0), 2-pt rule, p=1:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = +p*L = +1                                      1.000000000000000e+00
+  ok:   equal split: f0_y = +0.5                                 5.000000000000000e-01
+  ok:   equal split: f1_y = +0.5                                 5.000000000000000e-01
+
+edge (0,1)-(0,2), 2-pt rule, p=1:
+  ok:   sum f_x = -p*L = -1                                     -1.000000000000000e+00
+  ok:   sum f_y = 0                                              0.000000000000000e+00
+
+edge (-1,3)-(1,3), 2-pt rule, p=5:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = +p*L = +10                                     1.000000000000000e+01
+
+edge (0,0)-(1,1), 2-pt rule, p=1:
+  ok:   sum f_x = -1                                            -1.000000000000000e+00
+  ok:   sum f_y = +1                                             1.000000000000000e+00
+  ok:   |total| = p*L = sqrt(2)                                  1.414213562373095e+00
+
+linearity: f(2p) == 2*f(p):
+  ok:   linearity holds for all 4 components
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_line2_surface" end time: May 27 16:10 +07
+"test_line2_surface" time elapsed: 00:00:00
+----------------------------------------------------------
+
+19/24 Testing: test_quad4_surface
+19/24 Test: test_quad4_surface
+Command: "/home/otari/my_programs/cpp/FEM/build/test_quad4_surface"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_quad4_surface" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_quad4_surface ===
+
+z=+1 face, 1-pt rule, p=1:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = 0                                              0.000000000000000e+00
+  ok:   sum f_z = -p*A = -4                                     -4.000000000000000e+00
+  ok:   f0_z = -1                                               -1.000000000000000e+00
+  ok:   f1_z = -1                                               -1.000000000000000e+00
+  ok:   f2_z = -1                                               -1.000000000000000e+00
+  ok:   f3_z = -1                                               -1.000000000000000e+00
+
+z=+1 face, 2x2 rule, p=1:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = 0                                             -5.551115123125781e-17
+  ok:   sum f_z = -p*A = -4                                     -4.000000000000000e+00
+
+z=-1 face (CCW from -z), 1-pt rule, p=1:
+  ok:   sum f_x = 0                                              0.000000000000000e+00
+  ok:   sum f_y = 0                                              0.000000000000000e+00
+  ok:   sum f_z = +p*A = +4                                      4.000000000000000e+00
+
+x=+1 face (CCW from +x), 1-pt rule, p=1:
+  ok:   sum f_x = -p*A = -4                                     -4.000000000000000e+00
+  ok:   sum f_y = 0                                              0.000000000000000e+00
+  ok:   sum f_z = 0                                              0.000000000000000e+00
+
+linearity: f(3p) == 3*f(p):
+  ok:   linearity holds for all 12 components
+
+scale invariance: 2x scale -> 4x force:
+  ok:   small face: total_z = -1                                -1.000000000000000e+00
+  ok:   scaled face: total_z = -4                               -4.000000000000000e+00
+  ok:   ratio = 4 (area scales as k^2)                           4.000000000000000e+00
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_quad4_surface" end time: May 27 16:10 +07
+"test_quad4_surface" time elapsed: 00:00:00
+----------------------------------------------------------
+
+20/24 Testing: test_face_tables
+20/24 Test: test_face_tables
+Command: "/home/otari/my_programs/cpp/FEM/build/test_face_tables"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_face_tables" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_face_tables ===
+
+Quad4 unit square: outward normal per edge:
+  ok:   edge 0: total = ( 0.000,  2.000) matches outward n
+  ok:   edge 1: total = (-2.000,  0.000) matches outward n
+  ok:   edge 2: total = ( 0.000, -2.000) matches outward n
+  ok:   edge 3: total = ( 2.000,  0.000) matches outward n
+
+Hex8 unit cube: outward normal per face:
+  ok:   face 0: total = ( 0.000,  0.000,  4.000) matches outward n
+  ok:   face 1: total = ( 0.000,  0.000, -4.000) matches outward n
+  ok:   face 2: total = ( 0.000,  4.000,  0.000) matches outward n
+  ok:   face 3: total = (-4.000,  0.000,  0.000) matches outward n
+  ok:   face 4: total = ( 0.000, -4.000,  0.000) matches outward n
+  ok:   face 5: total = ( 4.000,  0.000,  0.000) matches outward n
+
+Quad4 makeSurfaceElement bad index:
+  ok:   rejects localFaceId = 4 with std::out_of_range
+  ok:   rejects 2D quadrature on Quad4 edge
+
+Hex8 makeSurfaceElement bad index:
+  ok:   rejects localFaceId = 6 with std::out_of_range
+  ok:   rejects 1D quadrature on Hex8 face
+
+Reversed-orientation Quad4:
+  ok:   initializeReferenceCache throws on inward-normal edge
+
+Reversed-orientation Hex8:
+  ok:   initializeReferenceCache throws on inward-normal face
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_face_tables" end time: May 27 16:10 +07
+"test_face_tables" time elapsed: 00:00:00
+----------------------------------------------------------
+
+21/24 Testing: test_pressure_quad4_face
+21/24 Test: test_pressure_quad4_face
+Command: "/home/otari/my_programs/cpp/FEM/build/test_pressure_quad4_face"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_pressure_quad4_face" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_pressure_quad4_face ===
+  ok:   (1) one PressureLoad emitted
+  ok:   (1) surface owns 2 nodes (Line2)
+  ok:   (1) surface spaceDim = 2
+  ok:   (1) node ids = {1, 2} (EDGE_NODES[1])
+
+(2a) t = 0 (ramp = 0):
+  ok:   (2a) fExt all zero
+
+(2b) t = 0.5 (ramp = 1, p_eff = 1000.0):
+  ok:   (2b) fExt(0) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+  ok:   (2b) fExt(1) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+  ok:   (2b) fExt(2) = -p/2                                     got -5.000000e+02 (tol 1.0e-09)
+  ok:   (2b) fExt(3) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+  ok:   (2b) fExt(4) = -p/2                                     got -5.000000e+02 (tol 1.0e-09)
+  ok:   (2b) fExt(5) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+  ok:   (2b) fExt(6) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+  ok:   (2b) fExt(7) = 0                                        got  0.000000e+00 (tol 1.0e-09)
+
+(2c) t = 0.75 (ramp = 1.5):
+  ok:   (2c) fExt scales 1.5x with amplitude
+
+(3) End-to-end dynamic test:
+  pTarget        = 1.000e+03 Pa
+  M = K + 4G/3   = 1.346e+06 Pa
+  eps_xx (lin.)  = -7.429e-04
+  eps_xx (sim)   = -7.410e-04  (41 samples)
+  ok:   (3) eps_xx_sim has correct sign (negative)
+  rel. error     = 0.25 %
+  ok:   (3) eps_xx_sim within 20 % of linearized P-wave strain
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_pressure_quad4_face" end time: May 27 16:10 +07
+"test_pressure_quad4_face" time elapsed: 00:00:00
+----------------------------------------------------------
+
+22/24 Testing: test_pressure_hex8_face
+22/24 Test: test_pressure_hex8_face
+Command: "/home/otari/my_programs/cpp/FEM/build/test_pressure_hex8_face"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_pressure_hex8_face" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_pressure_hex8_face ===
+  ok:   (1) one PressureLoad emitted
+  ok:   (1) surface owns 4 nodes (Quad4Surface)
+  ok:   (1) surface spaceDim = 3
+  ok:   (1) node ids = FACE_NODES[3] = {1, 2, 6, 5}
+
+(2a) t = 0 (ramp = 0):
+  ok:   (2a) fExt all zero
+
+(2b) t = 0.5 (p_eff = 1000.0):
+  ok:   (2b) f_x at node 1 = -p/4                               got -2.500000e+02
+  ok:   (2b) f_x at node 2 = -p/4                               got -2.500000e+02
+  ok:   (2b) f_x at node 6 = -p/4                               got -2.500000e+02
+  ok:   (2b) f_x at node 5 = -p/4                               got -2.500000e+02
+  ok:   (2b) f_y at face nodes zero                             got  0.000000e+00
+  ok:   (2b) f_z at face nodes zero                             got  0.000000e+00
+  ok:   (2b) off-face dofs all zero                             got  0.000000e+00
+  ok:   (3) fExt scales 1.5x at ramp = 1.5
+
+(4) End-to-end dynamic test:
+  pTarget        = 1.000e+03 Pa
+  M              = 1.346e+06 Pa
+  eps_xx (lin.)  = -7.429e-04
+  eps_xx (sim)   = -7.410e-04  (41 samples)
+  ok:   (4) eps_xx_sim has correct sign (negative)
+  rel. error     = 0.25 %
+  ok:   (4) eps_xx_sim within 20 % of linearized P-wave strain
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_pressure_hex8_face" end time: May 27 16:10 +07
+"test_pressure_hex8_face" time elapsed: 00:00:00
+----------------------------------------------------------
+
+23/24 Testing: test_pressure_follower
+23/24 Test: test_pressure_follower
+Command: "/home/otari/my_programs/cpp/FEM/build/test_pressure_follower"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_pressure_follower" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_pressure_follower ===
+
+(a) theta = 0:
+  total fExt = (-1.0000e+00,  0.0000e+00), |t| = 1.0000e+00
+  ok:   (a) total f_x = -p L                                    got -1.000000e+00
+  ok:   (a) total f_y = 0                                       got  0.000000e+00
+  ok:   (a) |fExt_total| = p L                                  got  1.000000e+00
+
+(b) theta = pi/2 (rigid 90 deg CCW):
+  total fExt = ( 0.0000e+00, -1.0000e+00), |t| = 1.0000e+00
+  ok:   (b) total f_x = 0                                       got  0.000000e+00
+  ok:   (b) total f_y = -p L                                    got -1.000000e+00
+  ok:   (b) |fExt_total| = p L (preserved)                      got  1.000000e+00
+
+(c) theta = pi/4 (rigid 45 deg CCW):
+  total fExt = (-7.0711e-01, -7.0711e-01), |t| = 1.0000e+00
+  expected   = (-7.0711e-01, -7.0711e-01)
+  ok:   (c) total f_x = -p L cos(theta)                         got -7.071068e-01
+  ok:   (c) total f_y = -p L sin(theta)                         got -7.071068e-01
+  ok:   (c) |fExt_total| = p L (preserved)                      got  1.000000e+00
+  ok:   (c) f_y has the follower signature (|f_y| > 0.1 p L)
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.00 sec
+----------------------------------------------------------
+Test Passed.
+"test_pressure_follower" end time: May 27 16:10 +07
+"test_pressure_follower" time elapsed: 00:00:00
+----------------------------------------------------------
+
+24/24 Testing: test_cylinder_inflation_axisym
+24/24 Test: test_cylinder_inflation_axisym
+Command: "/home/otari/my_programs/cpp/FEM/build/test_cylinder_inflation_axisym"
+Directory: /home/otari/my_programs/cpp/FEM/build
+"test_cylinder_inflation_axisym" start time: May 27 16:10 +07
+Output:
+----------------------------------------------------------
+=== test_cylinder_inflation_axisym ===
+  Linearized: E = 9.9996e+05, nu = 0.3000
+  Lame u_r(a=1.0) = 1.9067e-03 m
+  Lame u_r(b=2.0) = 1.2134e-03 m
+  CFL dt = 1.090e-03, T_nat = 1.713e-01, tEnd = 1.713e+00 (1571 steps)
+  pressure loads: 1 (= Nz)
+  ok:   compileBoundarySpec emits Nz inner-wall loads
+
+Results (averaged over last quarter):
+  u_r(a) sim   = 1.8937e-03   (Lame 1.9067e-03, rel err 0.68 %)
+  u_r(b) sim   = 1.2041e-03   (Lame 1.2134e-03, rel err 0.77 %)
+  ok:   u_r(a) has correct sign (positive — inflation)
+  ok:   u_r(b) has correct sign (positive — inflation)
+  ok:   u_r(a) within 30 % of Lame
+  ok:   u_r(b) within 30 % of Lame
+  ratio u(a)/u(b): sim = 1.573, Lame = 1.571
+  ok:   ratio u(a)/u(b) within 15 % of Lame
+
+PASS: 0 failure(s)
+<end of output>
+Test time =   0.01 sec
+----------------------------------------------------------
+Test Passed.
+"test_cylinder_inflation_axisym" end time: May 27 16:10 +07
+"test_cylinder_inflation_axisym" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: May 27 16:10 +07
