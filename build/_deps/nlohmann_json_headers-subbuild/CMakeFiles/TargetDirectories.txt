@@ -1,3 +1,0 @@
-/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/CMakeFiles/nlohmann_json_headers-populate.dir
-/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/CMakeFiles/edit_cache.dir
-/home/otari/my_programs/cpp/FEM/build/_deps/nlohmann_json_headers-subbuild/CMakeFiles/rebuild_cache.dir

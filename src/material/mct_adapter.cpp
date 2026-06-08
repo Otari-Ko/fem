@@ -52,6 +52,13 @@ Matrix3d MctAdapter::computeStressPk2nd(
 	wrapper_->feaInterfaceExplicit(
 		C, dt, Pk2nd, st.ivars.data(), st.ivars.data());
 
+	// Snapshot the per-GP Odquist max into the state cache. The wrapper's
+	// submodels are still at this step's ivars (computeNewIntVariables just
+	// ran), so querying here gives the value committed to this GP. Output
+	// fields (MaxOdqvistField) read from the cache — no second material
+	// invocation at snapshot time.
+	st.odqvist = wrapper_->getMaxOdqvist();
+
 	return Pk2nd;
 }
 

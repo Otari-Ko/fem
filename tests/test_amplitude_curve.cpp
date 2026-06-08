@@ -74,6 +74,36 @@ bool checkSine()
 	return true;
 }
 
+bool checkUser()
+{
+	// Sinusoidal pressure with (1 - cos) ramp-in envelope. Mirrors
+	// FEM_projects/aorta_failure_axisym/sin_pressure_loading.py.
+	const double pMax = 0.0293309;
+	const double pMin = 0.0199984;
+	const double T = 1.5;
+	const double tRamp = 1.5;
+	UserAmplitude u({{"p_max", pMax}, {"p_min", pMin}, {"T", T}, {"t_ramp", tRamp}});
+
+	const double pi = 3.14159265358979323846;
+	const double mean = 0.5 * (pMax + pMin);
+	const double amp = 0.5 * (pMax - pMin);
+
+	auto ref = [&](double t) {
+		const double w = (t < tRamp) ? 0.5 * (1.0 - std::cos(pi * t / tRamp)) : 1.0;
+		return w * (mean + amp * std::sin(2.0 * pi * t / T));
+	};
+
+	// At t = 0 the envelope is exactly zero -> no load step.
+	if (!nearEq(u.evaluate(0.0), 0.0)) return false;
+	// Inside the ramp and well past it.
+	if (!nearEq(u.evaluate(0.37), ref(0.37))) return false;
+	if (!nearEq(u.evaluate(tRamp), ref(tRamp))) return false;
+	if (!nearEq(u.evaluate(5.0), ref(5.0))) return false;
+	// Past the ramp the envelope is unity, so peak equals mean + amp = p_max.
+	if (!nearEq(u.evaluate(tRamp + 0.25 * T), pMax, 1.0e-10)) return false;
+	return true;
+}
+
 } // namespace
 
 int main()
@@ -96,10 +126,14 @@ int main()
 		std::printf("FAIL: SineAmplitude\n");
 		ok = false;
 	}
+	if (!checkUser()) {
+		std::printf("FAIL: UserAmplitude\n");
+		ok = false;
+	}
 
 	if (!ok) {
 		return EXIT_FAILURE;
 	}
-	std::printf("PASS: all four AmplitudeCurve types\n");
+	std::printf("PASS: all five AmplitudeCurve types\n");
 	return EXIT_SUCCESS;
 }

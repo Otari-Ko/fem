@@ -68,6 +68,7 @@ std::vector<std::unique_ptr<OutputField>> buildOutputFields(const json& list)
 		const std::string name = entry.get<std::string>();
 		if      (name == "cauchy_stress") out.push_back(std::make_unique<CauchyStressField>());
 		else if (name == "von_mises")     out.push_back(std::make_unique<VonMisesField>());
+		else if (name == "mean_odqvist")  out.push_back(std::make_unique<MeanOdqvistField>());
 		else throw std::invalid_argument("Unknown output field: '" + name + "'");
 	}
 	return out;

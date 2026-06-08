@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG CMakeFiles/test_dirichlet_via_spec.dir/tests/test_dirichlet_via_spec.cpp.o -o test_dirichlet_via_spec  -Wl,-rpath,/home/otari/my_programs/nsu_matmodel_repo/models-constructor/build libfem_core.a /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build/libmaterialModels.so

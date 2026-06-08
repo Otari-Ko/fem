@@ -27,4 +27,17 @@ public:
 	// Lives on the common base, not on per-material derived states, so every
 	// GP carries this slot regardless of material kind.
 	Matrix3d T_cauchy = Matrix3d::Zero();
+
+	// Cached max accumulated plastic strain (Odquist parameter) at this GP,
+	// written by the material at the same iteration that computes Pk2nd.
+	// For aggregate materials (MCT adapter wrapping a CRD with per-direction
+	// plasticity / AAA submodels) this is the max over all submodels and all
+	// directions — a single scalar per GP for VTU visualisation. Hyperelastic
+	// materials leave it at 0 (no plastic history). Read by output fields
+	// (MaxOdqvistField) without re-querying the material.
+	//
+	// Same place-on-base reasoning as T_cauchy: every GP carries this slot
+	// regardless of material kind, so output fields can read it
+	// polymorphically through MaterialState&.
+	double odqvist = 0.0;
 };

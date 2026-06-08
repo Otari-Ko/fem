@@ -148,6 +148,25 @@ public:
 		const VectorXd& X0,
 		const VectorXd& u) = 0;
 
+	// Volume-weighted average of the per-GP Odquist parameter (accumulated
+	// plastic strain) over the element:
+	//
+	//   kappa_avg = ( sum_p kappa_p * dV0_p ) / ( sum_p dV0_p )
+	//
+	// Each kappa_p is read from the per-Gauss-point cache
+	// MaterialState::odqvist, populated during computeInternalForce when the
+	// material law was invoked (MctAdapter writes it; non-plastic materials
+	// leave the cache at 0). dV0_p uses the same problem-specific weighting
+	// as computeAverageCauchyStress (e.g. axisymmetric 2*pi*X_1 in Quad4).
+	//
+	// Pure cache read — no material call, no F recomputation, no perturbation
+	// of per-GP history. Snapshot-contract identical to
+	// computeAverageCauchyStress: must run only after computeInternalForce
+	// has finished at the current u.
+	virtual double computeAverageOdqvist(
+		const VectorXd& X0,
+		const VectorXd& u) = 0;
+
 	// --- Surface fabric ----------------------------------------------------
 
 	// Number of locally indexed surface entities — edges for a 2D volume

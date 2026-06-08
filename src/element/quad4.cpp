@@ -252,6 +252,39 @@ Matrix3d Quad4::computeAverageCauchyStress(
 	return Tacc / Wacc;
 }
 
+double Quad4::computeAverageOdqvist(
+	const VectorXd& /*X0*/,
+	const VectorXd& /*u*/)
+{
+	// Same dV0 weighting as computeAverageCauchyStress (drop the 2*pi for
+	// axisymmetric since it cancels in the ratio). Reads MaterialState::odqvist
+	// populated by the material during computeInternalForce.
+	const auto& Xref = this->Xref();
+
+	double Kacc = 0.0;
+	double Wacc = 0.0;
+
+	for (auto& gp : gaussPoints_) {
+		double dV0 = std::abs(gp.detJe()) * gp.weight();
+		if (problemType_ == ProblemType::Axisymmetric) {
+			const NMat& Nvals = gp.N();
+			double X1gp = 0.0;
+			for (int I = 0; I < 4; ++I) {
+				X1gp += Nvals(I) * Xref(I, 0);
+			}
+			assert(X1gp > 0.0
+				&& "Axisymmetric: reference radius at GP must be > 0");
+			dV0 *= X1gp;
+		}
+
+		Kacc += gp.state().odqvist * dV0;
+		Wacc += dV0;
+	}
+	assert(Wacc > 0.0
+		&& "Quad4::computeAverageOdqvist: zero reference volume");
+	return Kacc / Wacc;
+}
+
 void Quad4::computeLumpedMass(
 	const VectorXd& /*X0*/,
 	double density,

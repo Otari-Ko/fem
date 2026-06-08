@@ -84,6 +84,13 @@ public:
 		const VectorXd& X0,
 		const VectorXd& u) override;
 
+	// Volume-weighted mean of the Odquist parameter over this element. Same
+	// dV0 weighting as computeAverageCauchyStress (axisymmetric adds 2*pi*X_1).
+	// See Element header for the formula.
+	double computeAverageOdqvist(
+		const VectorXd& X0,
+		const VectorXd& u) override;
+
 	int numLocalFaces() const override { return NumLocalFaces; }
 
 	// Build a Line2Surface for edge `localFaceId` (0..3). The two global

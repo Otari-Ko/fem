@@ -64,7 +64,15 @@
       "Bash(cmake .)",
       "Bash(cmake --build . --target test_gmsh_reader -j 2)",
       "Bash(./build/test_gmsh_reader)",
-      "Bash(ctest -R '^test_\\(amplitude|bc_json|dirichlet|gmsh|uniaxial_2d|uniaxial_3d|patch_2d|patch_3d|hourglass|element_equilibrium|quadrature|axisymmetric_patch|planestress_2d|uniaxial_multi_2d|uniaxial_multi_3d\\)$' --output-on-failure)"
+      "Bash(ctest -R '^test_\\(amplitude|bc_json|dirichlet|gmsh|uniaxial_2d|uniaxial_3d|patch_2d|patch_3d|hourglass|element_equilibrium|quadrature|axisymmetric_patch|planestress_2d|uniaxial_multi_2d|uniaxial_multi_3d\\)$' --output-on-failure)",
+      "Bash(cmake --build /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build -j)",
+      "Bash(cmake --build /home/otari/my_programs/cpp/FEM/build -j)",
+      "Bash(ctest -R \"test_uniaxial_2d|test_uniaxial_3d|test_cylinder_inflation_axisym\" --output-on-failure)",
+      "Bash(ctest -R \"test_uniaxial_2d|test_uniaxial_3d|test_cylinder_inflation_axisym|test_planestress_2d|test_axisymmetric_patch\" --output-on-failure)",
+      "Bash(cmake --build /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build -j --target uls_test_with_exp_displacement)",
+      "Bash(cmake --build /home/otari/my_programs/nsu_matmodel_repo/models-constructor/build -j --target uls_test_x_y_axis)",
+      "Bash(cmake --build build --target test_amplitude_curve)",
+      "Bash(./build/test_amplitude_curve)"
     ]
   }
 }

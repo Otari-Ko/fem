@@ -42,3 +42,27 @@ public:
 		const VectorXd& u,
 		double* out) const override;
 };
+
+// Scalar volume-weighted mean of the Odquist parameter (accumulated plastic
+// strain) over an element. Reads the per-Gauss-point cache
+// MaterialState::odqvist, populated by MctAdapter::computeStressPk2nd at the
+// same iteration that advances the material's plastic state — no material
+// call at output time, no perturbation of ivars. For materials with no plastic
+// history (hyperelastic) the cache stays at 0.0 and this field reports 0
+// everywhere.
+//
+// Aggregation per element is volume-weighted mean over the owned Gauss points
+// (same dV0 weighting as CauchyStressField), via Element::computeAverageOdqvist.
+// For 1-pt integration (the project default) this degenerates to the single
+// GP's value verbatim.
+class MeanOdqvistField : public OutputField {
+public:
+	std::string name()          const override { return "MeanOdqvist"; }
+	int         numComponents() const override { return 1; }
+
+	void evaluate(
+		Element& e,
+		const VectorXd& X0,
+		const VectorXd& u,
+		double* out) const override;
+};

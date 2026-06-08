@@ -37,3 +37,14 @@ void VonMisesField::evaluate(
 	double sds = (s.array() * s.array()).sum();
 	out[0] = std::sqrt(1.5 * sds);
 }
+
+void MeanOdqvistField::evaluate(
+	Element& e,
+	const VectorXd& X0,
+	const VectorXd& u,
+	double* out) const
+{
+	// computeAverageOdqvist reads the per-GP cache populated by the material
+	// during computeInternalForce — no material call, no F recomputation.
+	out[0] = e.computeAverageOdqvist(X0, u);
+}

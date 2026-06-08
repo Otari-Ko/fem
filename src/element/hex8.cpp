@@ -135,6 +135,25 @@ Matrix3d Hex8::computeAverageCauchyStress(
 	return Tacc / Wacc;
 }
 
+double Hex8::computeAverageOdqvist(
+	const VectorXd& /*X0*/,
+	const VectorXd& /*u*/)
+{
+	// Pure cache read of MaterialState::odqvist, same dV0 weighting as
+	// computeAverageCauchyStress.
+	double Kacc = 0.0;
+	double Wacc = 0.0;
+
+	for (auto& gp : gaussPoints_) {
+		const double dV0 = std::abs(gp.detJe()) * gp.weight();
+		Kacc += gp.state().odqvist * dV0;
+		Wacc += dV0;
+	}
+	assert(Wacc > 0.0
+		&& "Hex8::computeAverageOdqvist: zero reference volume");
+	return Kacc / Wacc;
+}
+
 void Hex8::computeLumpedMass(
 	const VectorXd& /*X0*/,
 	double density,

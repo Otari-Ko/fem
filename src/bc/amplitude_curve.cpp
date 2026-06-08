@@ -101,8 +101,31 @@ double UserAmplitude::evaluate(double t) const
 	// never silently feed zero into the solver. Delete the throw and write
 	// your formula.
 	// =====================================================================
-	(void)t;
-	throw std::logic_error(
-		"UserAmplitude::evaluate is not implemented — "
-		"write your formula in src/bc/amplitude_curve.cpp");
+	//
+	// Sinusoidal pressure with a (1 - cos) ramp-in envelope.
+	// Port of FEM_projects/aorta_failure_axisym/sin_pressure_loading.py:
+	//
+	//     mean = (p_max + p_min) / 2          // mean level of the oscillation
+	//     amp  = (p_max - p_min) / 2          // half peak-to-peak amplitude
+	//     w(t) = (1 - cos(pi t / t_ramp)) / 2 for t < t_ramp, else 1   // 0 -> 1 envelope
+	//     p(t) = w(t) * (mean + amp * sin(2 pi t / T))
+	//
+	// The (1 - cos) envelope smoothly ramps the load from 0 with zero slope at
+	// t = 0, which is gentle on the explicit dynamics / quasi-static relaxation
+	// (no instantaneous load step). Returns the full physical pressure, so keep
+	// PressureBc.value = 1.0 in JSON.
+	const double pMax = params_.at("p_max");
+	const double pMin = params_.at("p_min");
+	const double T = params_.at("T");
+	const double tRamp = params_.at("t_ramp");
+
+	const double mean = 0.5 * (pMax + pMin);
+	const double amp = 0.5 * (pMax - pMin);
+
+	const double pi = 3.14159265358979323846;
+	const double w = (t < tRamp)
+		? 0.5 * (1.0 - std::cos(pi * t / tRamp))
+		: 1.0;
+
+	return w * (mean + amp * std::sin(2.0 * pi * t / T));
 }

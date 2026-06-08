@@ -82,6 +82,12 @@ public:
 		const VectorXd& X0,
 		const VectorXd& u) override;
 
+	// Volume-weighted mean of the per-GP Odquist parameter — see Element
+	// header. Pure cache read.
+	double computeAverageOdqvist(
+		const VectorXd& X0,
+		const VectorXd& u) override;
+
 	int numLocalFaces() const override { return NumLocalFaces; }
 
 	// Build a Quad4Surface for face `localFaceId` (0..5). The four global
