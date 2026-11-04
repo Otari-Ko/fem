@@ -11,6 +11,7 @@
 #include "core/problem_type.h"
 #include "io/output_field.h"
 #include "material/material_model.h"
+#include "material/material_orientation.h"
 
 // Top-level configuration for the fem_run CLI driver, parsed from a single
 // JSON file. The full schema (with examples) is documented at the top of
@@ -77,6 +78,13 @@ struct MaterialEntry {
 	// is intended to be passed to every Element it binds to via
 	// Element::setMaterial.
 	std::shared_ptr<MaterialModel> model;
+
+	// Optional material-axis orientation field for this region, built from
+	// the entry's "orientation" object (e.g. cylindrical anisotropy). Null
+	// when the JSON entry has no "orientation" key — the region then runs
+	// in the global frame. Bound to the region's elements via
+	// Element::setOrientation after the mesh is built.
+	std::shared_ptr<const MaterialOrientation> orientation;
 };
 
 // Time-stepping section + its derived nSteps.

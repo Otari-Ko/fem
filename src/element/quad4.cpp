@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "element/shape_functions.h"
+#include "material/oriented_stress.h"
 #include "surface/line2_surface.h"
 #include "surface/line2_surface_axisym.h"
 
@@ -76,6 +77,11 @@ void Quad4::computeInternalForce(
 		const DnMat& dNdX = gp.dNdX();
 		const double detJe = gp.detJe();
 
+		// Local material-axis triad at this GP (empty => global frame). Used
+		// to wrap every material query below so the plane-stress F33 Newton
+		// solve and the committing stress evaluation share one frame.
+		const std::optional<Matrix3d>& Q = gp.orientation();
+
 		// Planar deformation gradient via F = I + Grad u (Wriggers 3.6,
 		// with Grad u = u_node^T dN/dX). Algebraically equivalent to
 		// F = j_e J_e^{-1} but avoids cancellation at small displacements.
@@ -107,13 +113,19 @@ void Quad4::computeInternalForce(
 			double F33 = 1.0;
 			for (int it = 0; it < maxIter; ++it) {
 				F(2, 2) = F33;
-				Matrix3d S = material.computeStressPk2ndProbe(F, gp.state());
+				// The traction-free condition is on the GLOBAL Pk2nd_33, so
+				// the probe stress is rotated back to global before reading
+				// (2,2) (no-op when Q is empty).
+				Matrix3d S = computeStressPk2ndProbeOriented(
+					material, F, gp.state(), Q);
 				double res = S(2, 2);
 				if (std::abs(res) < resTol) break;
 				F(2, 2) = F33 + h;
-				double rPlus = material.computeStressPk2ndProbe(F, gp.state())(2, 2);
+				double rPlus = computeStressPk2ndProbeOriented(
+					material, F, gp.state(), Q)(2, 2);
 				F(2, 2) = F33 - h;
-				double rMinus = material.computeStressPk2ndProbe(F, gp.state())(2, 2);
+				double rMinus = computeStressPk2ndProbeOriented(
+					material, F, gp.state(), Q)(2, 2);
 				double deriv = (rPlus - rMinus) / (2.0 * h);
 				assert(std::abs(deriv) > 1e-30
 					&& "PlaneStress Newton: zero derivative");
@@ -147,8 +159,11 @@ void Quad4::computeInternalForce(
 
 		// Material returns Pk2nd (Total Lagrangian, Wriggers 3.104). This
 		// is the committing call for the step — `dt` advances ivars in
-		// rate-dependent / history-dependent laws.
-		Matrix3d Pk2nd = material.computeStressPk2nd(F, gp.state(), dt);
+		// rate-dependent / history-dependent laws. With a local triad Q the
+		// law is evaluated in the material frame (F_loc = Q^T F Q) and
+		// Pk2nd rotated back; without one this is the plain global call.
+		Matrix3d Pk2nd = computeStressPk2ndOriented(
+			material, F, gp.state(), dt, Q);
 
 		// First Piola-Kirchhoff: P = F * S (Wriggers 3.83). Replaces the
 		// Voigt + B_L assembly with a direct tensor contraction below.

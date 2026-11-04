@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "core/types.h"
@@ -109,6 +110,18 @@ public:
 		referenceCacheSet_ = true;
 	}
 
+	// Local material-axis triad Q = [e1 | e2 | e3] at this point, in global
+	// coordinates, or empty for an isotropically-oriented (default) point.
+	// Set once by ElementBase::setOrientation from a MaterialOrientation
+	// field after the reference cache is built; constant thereafter under
+	// the Total Lagrangian invariant. When empty, the element runs the
+	// constitutive law directly in the global frame (zero extra FLOPs).
+	const std::optional<Matrix3d>& orientation() const { return orientation_; }
+
+	// Store the per-point material-axis triad. Called once per element by
+	// ElementBase::setOrientation.
+	void setOrientation(Matrix3d Q) { orientation_ = std::move(Q); }
+
 	// Attach a freshly created material state. Called once per element at
 	// Element::attachMaterial time. Replaces any previously attached state.
 	void attachState(std::unique_ptr<MaterialState> state) {
@@ -147,6 +160,10 @@ private:
 	DnMat  dNdX_;
 	double detJe_ = 0.0;
 	bool   referenceCacheSet_ = false;
+
+	// Local material-axis triad (set by setOrientation). Empty => global
+	// frame; the element skips all rotation work.
+	std::optional<Matrix3d> orientation_;
 
 	// History variables owned by this point.
 	std::unique_ptr<MaterialState> state_;

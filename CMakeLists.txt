@@ -104,6 +104,7 @@ set_target_properties(mct_models PROPERTIES
 add_library(fem_core STATIC
 	src/material/neo_hookean.cpp
 	src/material/mct_adapter.cpp
+	src/material/material_orientation.cpp
 	src/quadrature/quadrature_rules.cpp
 	src/element/quad4.cpp
 	src/element/hex8.cpp
@@ -186,6 +187,10 @@ add_test(NAME test_axisymmetric_patch COMMAND test_axisymmetric_patch)
 add_executable(test_reaction_probe tests/test_reaction_probe.cpp)
 target_link_libraries(test_reaction_probe PRIVATE fem_core)
 add_test(NAME test_reaction_probe COMMAND test_reaction_probe)
+
+add_executable(test_anisotropic_orientation tests/test_anisotropic_orientation.cpp)
+target_link_libraries(test_anisotropic_orientation PRIVATE fem_core)
+add_test(NAME test_anisotropic_orientation COMMAND test_anisotropic_orientation)
 
 # Beam-bending suite (Iter 2, phase 2H): full-integration baseline plus
 # reduced-integration runs with and without Ganzenmueller stabilization.

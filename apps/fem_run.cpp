@@ -30,6 +30,29 @@
 //     |                     | same name, and every JSON key MUST match some  |
 //     |                     | gmsh group (both directions validated)         |
 //     | 0                   | error                                          |
+//
+//   A material entry may carry an optional "orientation" object to model
+//   curvilinear anisotropy (the material's stiffness axes follow a frame
+//   that varies with position). Currently the analytical cylindrical field
+//   is supported:
+//
+//     "materials": {
+//       "wall": {
+//         "type": "mct",
+//         "params": { ... },
+//         "orientation": {
+//           "type":   "cylindrical",
+//           "axis":   "Z",              // "X"|"Y"|"Z" or [ax, ay, az]
+//           "origin": [0.0, 0.0, 0.0]   // optional; a point on the axis
+//         }
+//       }
+//     }
+//
+//   Local axes map as 1=axial, 2=circumferential, 3=radial. Orientation is
+//   evaluated once per Gauss point from the reference configuration. It is
+//   currently supported only with a SINGLE material entry (per-region
+//   orientation needs an element->region map not yet exposed); a
+//   multi-material config requesting orientation is rejected.
 
 #include <algorithm>
 #include <chrono>
@@ -169,6 +192,43 @@ int main(int argc, char** argv)
 			cfg.mesh.density,
 			cfg.mesh.integrationRule,
 			cfg.mesh.hourglassStiffness);
+
+		// ---------------------------------------------------------------------
+		// Step 4b. Material-axis orientation (anisotropy).
+		//
+		// A material entry may carry an "orientation" field (e.g. cylindrical
+		// anisotropy). Q depends only on the reference configuration, so it is
+		// evaluated per Gauss point now that the mesh — and therefore every
+		// element's reference cache — is built. Element::setOrientation(null)
+		// is a no-op, so isotropically-oriented runs cost nothing here.
+		//
+		// Per-region orientation requires the element->region mapping, which
+		// the Mesh does not currently expose; until it does, orientation is
+		// supported only in the single-material case (one field applied to
+		// every element). A multi-material config that asks for orientation is
+		// rejected explicitly rather than silently ignored.
+		// ---------------------------------------------------------------------
+		{
+			const bool anyOrientation = std::any_of(
+				cfg.materials.begin(), cfg.materials.end(),
+				[](const MaterialEntry& m) { return m.orientation != nullptr; });
+			if (anyOrientation) {
+				if (cfg.materials.size() != 1) {
+					throw std::runtime_error(
+						"material \"orientation\" is currently supported only "
+						"with a single material entry (per-region orientation "
+						"needs the element-region map, not yet exposed)");
+				}
+				const auto& field = cfg.materials.front().orientation;
+				for (auto& elem : mesh.elements()) {
+					elem->setOrientation(field);
+				}
+				std::cout << std::format(
+					"[fem_run] orientation: material-axis field bound to all "
+					"{} elements\n",
+					mesh.numElements());
+			}
+		}
 
 		// ---------------------------------------------------------------------
 		// Step 5. Boundary conditions. The "boundary_conditions" section was

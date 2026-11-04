@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "io/output_fields_standard.h"
+#include "material/material_orientation.h"
 #include "material/mct_adapter.h"
 #include "material/neo_hookean.h"
 
@@ -58,6 +59,63 @@ std::shared_ptr<MaterialModel> buildMaterial(
 	}
 
 	throw std::invalid_argument("Unknown material type: '" + type + "'");
+}
+
+// Build a MaterialOrientation from a material entry's optional "orientation"
+// object. Returns null when the key is absent (region runs in the global
+// frame). Currently only the analytical "cylindrical" field is supported:
+//
+//   "orientation": {
+//       "type":   "cylindrical",
+//       "axis":   "Z",                  // "X" | "Y" | "Z" or [ax, ay, az]
+//       "origin": [0.0, 0.0, 0.0]       // a point on the axis (optional,
+//   }                                   // defaults to the global origin)
+//
+// The local axes map as 1=axial, 2=circumferential, 3=radial — see
+// CylindricalOrientation.
+std::shared_ptr<const MaterialOrientation> buildOrientation(const json& jMat)
+{
+	if (!jMat.contains("orientation")) {
+		return nullptr;
+	}
+	const json& j = jMat.at("orientation");
+	const std::string type = j.at("type").get<std::string>();
+
+	if (type == "cylindrical") {
+		// Axis: a named global axis ("X"/"Y"/"Z") or an explicit 3-vector.
+		Vector3d axis = Vector3d::UnitZ();
+		const json& jAxis = j.at("axis");
+		if (jAxis.is_string()) {
+			const std::string a = jAxis.get<std::string>();
+			if      (a == "X" || a == "x") axis = Vector3d::UnitX();
+			else if (a == "Y" || a == "y") axis = Vector3d::UnitY();
+			else if (a == "Z" || a == "z") axis = Vector3d::UnitZ();
+			else throw std::invalid_argument(
+				"orientation.axis string must be 'X', 'Y' or 'Z', got '"
+				+ a + "'");
+		} else {
+			const auto v = jAxis.get<std::vector<double>>();
+			if (v.size() != 3) {
+				throw std::invalid_argument(
+					"orientation.axis vector must have 3 components");
+			}
+			axis = Vector3d(v[0], v[1], v[2]);
+		}
+
+		Vector3d origin = Vector3d::Zero();
+		if (j.contains("origin")) {
+			const auto v = j.at("origin").get<std::vector<double>>();
+			if (v.size() != 3) {
+				throw std::invalid_argument(
+					"orientation.origin vector must have 3 components");
+			}
+			origin = Vector3d(v[0], v[1], v[2]);
+		}
+
+		return std::make_shared<CylindricalOrientation>(axis, origin);
+	}
+
+	throw std::invalid_argument("Unknown orientation type: '" + type + "'");
 }
 
 std::vector<std::unique_ptr<OutputField>> buildOutputFields(const json& list)
@@ -120,9 +178,10 @@ std::vector<MaterialEntry> parseMaterials(
 	out.reserve(j.size());
 	for (auto it = j.begin(); it != j.end(); ++it) {
 		MaterialEntry e;
-		e.name     = it.key();
-		e.typeName = it.value().at("type").get<std::string>();
-		e.model    = buildMaterial(it.value(), configDir);
+		e.name        = it.key();
+		e.typeName    = it.value().at("type").get<std::string>();
+		e.model       = buildMaterial(it.value(), configDir);
+		e.orientation = buildOrientation(it.value());
 		out.push_back(std::move(e));
 	}
 	return out;

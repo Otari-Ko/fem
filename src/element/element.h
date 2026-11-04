@@ -9,6 +9,8 @@
 #include "quadrature/quadrature.h"
 #include "surface/surface_element.h"
 
+class MaterialOrientation;
+
 // Polymorphic element interface — the only handle the rest of the solver
 // (Mesh, Assembler, Solver, output system, BCs, nonlocal averager) has on
 // individual elements. Element is intentionally *thin*: it exposes shape-
@@ -208,6 +210,21 @@ public:
 	// case) or per-physical-group (multi-material case, via
 	// assignMaterials() at a later integration point).
 	virtual void setMaterial(std::shared_ptr<MaterialModel> material) = 0;
+
+	// Attach a material-axis orientation field to this element. For each
+	// owned Gauss point, evaluates the field at the point's reference
+	// position and caches the resulting local triad Q = [e1 | e2 | e3]
+	// (see MaterialOrientation / GaussPoint). With a field attached,
+	// computeInternalForce evaluates the constitutive law in the local
+	// frame (F_loc = Q^T F Q, Pk2nd_global = Q Pk2nd_loc Q^T); without
+	// one, it runs directly in the global frame.
+	//
+	// Must be called AFTER initializeReferenceCache — Q depends on the
+	// per-GP reference positions, which require the reference cache. The
+	// field is a geometric property of the region, evaluated once and
+	// frozen under the Total Lagrangian invariant. Passing null is a no-op.
+	virtual void setOrientation(
+		std::shared_ptr<const MaterialOrientation> orientation) = 0;
 
 	// Fill the reference-frame cache (dN/dX, det J_e) on every owned
 	// GaussPoint, plus the element-level Xref matrix used by the

@@ -7,6 +7,7 @@
 #include "core/types.h"
 #include "element/element.h"
 #include "material/material_model.h"
+#include "material/material_orientation.h"
 #include "material/material_state.h"
 #include "quadrature/gauss_point.h"
 #include "quadrature/quadrature.h"
@@ -95,6 +96,25 @@ public:
 		material_ = std::move(material);
 		for (auto& gp : gaussPoints_) {
 			gp.attachState(material_->createState());
+		}
+	}
+
+	// Evaluate the orientation field once per Gauss point and cache the
+	// resulting local triad Q. Requires the reference cache (the GP
+	// reference positions) to be built first. Null field => no-op (every
+	// GP stays in the global frame). See Element::setOrientation.
+	void setOrientation(
+		std::shared_ptr<const MaterialOrientation> orientation) final {
+		if (!orientation) {
+			return;
+		}
+		assert(referenceCacheBuilt_
+			&& "ElementBase::setOrientation called before "
+			   "initializeReferenceCache — Q needs the GP reference position");
+		orientation_ = std::move(orientation);
+		for (int g = 0; g < numGaussPoints(); ++g) {
+			const Vector3d Xgp = gaussPointReferencePosition(g);
+			gaussPoints_[g].setOrientation(orientation_->frameAt(Xgp));
 		}
 	}
 
@@ -212,6 +232,12 @@ protected:
 	// same model is typically shared by many elements (one global Mesh
 	// material, or one material per physical group). Null until setMaterial.
 	std::shared_ptr<MaterialModel> material_;
+
+	// Material-axis orientation field bound to this element, or null for an
+	// isotropically-oriented (global-frame) element. The per-GP triads Q
+	// are cached on the GaussPoints; this pointer is kept only to own the
+	// field's lifetime and document that the element is oriented.
+	std::shared_ptr<const MaterialOrientation> orientation_;
 
 	// Cached element-local reference coordinates, populated by
 	// initializeReferenceCache. Constant under the Total Lagrangian

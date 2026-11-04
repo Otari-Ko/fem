@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "element/shape_functions.h"
+#include "material/oriented_stress.h"
 #include "surface/quad4_surface.h"
 
 Hex8::Hex8(
@@ -70,8 +71,12 @@ void Hex8::computeInternalForce(
 
 		// Material returns Pk2nd (Total Lagrangian, Wriggers 3.104). This is
 		// the committing call for the step — `dt` advances ivars in rate-
-		// dependent / history-dependent laws.
-		Matrix3d Pk2nd = material.computeStressPk2nd(F, gp.state(), dt);
+		// dependent / history-dependent laws. If the GP carries a local
+		// material-axis triad Q, the law is evaluated in that frame
+		// (F_loc = Q^T F Q) and Pk2nd rotated back to global; otherwise this
+		// is the plain global-frame call (gp.orientation() empty).
+		Matrix3d Pk2nd = computeStressPk2ndOriented(
+			material, F, gp.state(), dt, gp.orientation());
 
 		// First Piola-Kirchhoff: P = F * S (Wriggers 3.83). The internal
 		// force then follows directly from the principle of virtual work
