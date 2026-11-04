@@ -66,7 +66,12 @@ void ExplicitCDSolver::run()
 	// and a hyperelastic material, f_int(0) = 0; if the load amplitude has
 	// nonzero value at t=0 (e.g. a step-input pressure) f_ext(0) drives the
 	// initial acceleration directly.
-	assembler_.assembleInternalForce(mesh_, ts_.dt, fInt);
+	//
+	// dt = 0: this evaluation only seeds a_0 and must not advance material
+	// history — the first real step below is the one that moves ivars from
+	// t = 0 to t = dt. Passing ts_.dt here would let history-dependent laws
+	// live through one extra step at the initial state.
+	assembler_.assembleInternalForce(mesh_, 0.0, fInt);
 	assembler_.assembleExternalForce(mesh_, 0.0, bcs_.pressureLoads, fExt);
 	for (int64_t i = 0; i < a.size(); ++i) {
 		a(i) = (fExt(i) - fInt(i)) / mDiag_(i);

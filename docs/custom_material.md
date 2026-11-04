@@ -77,6 +77,11 @@ Rules:
 - Return a **symmetric** `Pk2nd`.
 - Density is not a material parameter — it is set once in `mesh.density`.
 - No tangent (CTO) is needed: the solver is explicit.
+- `dt == 0.0` means "evaluate the stress, do not advance history". The solver
+  passes it once before the first step (to compute the initial
+  acceleration). A history-dependent law must return the stress at the
+  current internal variables without changing them and must not divide by
+  `dt` in that case.
 
 **History variables** (plasticity, damage, viscosity): derive a state class
 from `MaterialState`, put the internal variables in it, return it from

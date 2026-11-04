@@ -44,6 +44,16 @@ Matrix3d MctAdapter::computeStressPk2nd(
 
 	Matrix3d Pk2nd;
 
+	// dt = 0 means "evaluate, do not advance" (MaterialModel contract) —
+	// used e.g. for the solver's initial-acceleration evaluation. Route it
+	// to the read-only probe: MCT's computeNewIntVariables is not safe at
+	// dt = 0 (viscous submodels divide by dt, eta / dt -> inf / inf = NaN).
+	if (dt == 0.0) {
+		wrapper_->feaInterfaceProbe(C, Pk2nd, st.ivars.data());
+		st.odqvist = wrapper_->getMaxOdqvist();
+		return Pk2nd;
+	}
+
 	// feaInterfaceExplicit (added to MCT in our session) is the symmetric
 	// counterpart of feaInterface without the computeCTO call — exactly
 	// the entry point an explicit central-difference solver needs. The

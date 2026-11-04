@@ -40,7 +40,9 @@ public:
 	//            use it to advance internal variables. Pass 0.0 for off-line
 	//            probes (PlaneStress Newton iteration, output snapshots,
 	//            test fixtures) — a zero step is interpreted by rate-dependent
-	//            laws as "no advance".
+	//            laws as "no advance". The explicit solver itself passes 0.0
+	//            once, for the initial-acceleration evaluation before step 1;
+	//            implementations must not divide by dt in that case.
 	// Returns the symmetric 3x3 Pk2nd tensor — Wriggers (3.104). The caller
 	// extracts the appropriate Voigt components (in-plane for 2D, full 6 for 3D).
 	//
