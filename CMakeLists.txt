@@ -58,7 +58,8 @@ if(NOT nlohmann_json_FOUND)
 endif()
 
 # -----------------------------------------------------------------------------
-# MCT material model library — pointed directly at the MCT source repo.
+# MCT material model library (optional) — pointed directly at the MCT source
+# repo.
 #
 # We pick up headers from the live MCT repo (no copying) and link against its
 # pre-built libmaterialModels.so. After editing any MCT source, the workflow is:
@@ -72,38 +73,61 @@ endif()
 # Override the path with -DMCT_REPO_PATH=/path/to/models-constructor when the
 # repo lives elsewhere (CI, other developer machines, etc.).
 #
+# FEM_WITH_MCT selects whether MCT is used:
+#   AUTO (default) — use MCT if it is found at MCT_REPO_PATH, otherwise build
+#                    without it;
+#   ON             — require MCT (configure fails if it is missing);
+#   OFF            — never use MCT.
+# Without MCT the solver is fully functional with the built-in materials
+# (neo_hookean, plus any user-written MaterialModel subclass); only the
+# "mct" material type in the JSON config becomes unavailable.
+#
 # The FEM solver only touches MCT through src/material/mct_adapter.{h,cpp},
 # which calls the explicit-friendly entry points feaInterfaceExplicit (commit)
 # and feaInterfaceProbe (read-only) — never the CTO-bearing feaInterface.
 # -----------------------------------------------------------------------------
+set(FEM_WITH_MCT AUTO CACHE STRING "Use the MCT material library: AUTO, ON or OFF")
+set_property(CACHE FEM_WITH_MCT PROPERTY STRINGS AUTO ON OFF)
+
 set(MCT_REPO_PATH "$ENV{HOME}/my_programs/nsu_matmodel_repo/models-constructor"
 	CACHE PATH "Path to the MCT (models-constructor) source repo")
 
-if(NOT EXISTS "${MCT_REPO_PATH}/build/libmaterialModels.so")
-	message(FATAL_ERROR
-		"MCT shared library not found at "
-		"${MCT_REPO_PATH}/build/libmaterialModels.so. "
-		"Build MCT first: cd ${MCT_REPO_PATH} && cmake --build build. "
-		"Override the repo location with -DMCT_REPO_PATH=/path/to/repo.")
-endif()
-if(NOT EXISTS "${MCT_REPO_PATH}/src/fea_models/model_wrapper.h")
-	message(FATAL_ERROR
-		"MCT headers not found at ${MCT_REPO_PATH}/src/. "
-		"Check that MCT_REPO_PATH points at the models-constructor repo root.")
+set(MCT_FOUND FALSE)
+if(EXISTS "${MCT_REPO_PATH}/build/libmaterialModels.so"
+		AND EXISTS "${MCT_REPO_PATH}/src/fea_models/model_wrapper.h")
+	set(MCT_FOUND TRUE)
 endif()
 
-add_library(mct_models SHARED IMPORTED)
-set_target_properties(mct_models PROPERTIES
-	IMPORTED_LOCATION ${MCT_REPO_PATH}/build/libmaterialModels.so
-	INTERFACE_INCLUDE_DIRECTORIES ${MCT_REPO_PATH}/src
-)
+if(FEM_WITH_MCT STREQUAL "ON" AND NOT MCT_FOUND)
+	message(FATAL_ERROR
+		"FEM_WITH_MCT=ON but MCT was not found at ${MCT_REPO_PATH} "
+		"(need build/libmaterialModels.so and src/fea_models/model_wrapper.h). "
+		"Build MCT first: cd ${MCT_REPO_PATH} && cmake --build build, "
+		"override the location with -DMCT_REPO_PATH=/path/to/repo, "
+		"or configure with -DFEM_WITH_MCT=OFF.")
+endif()
+
+set(FEM_USE_MCT FALSE)
+if(MCT_FOUND AND NOT FEM_WITH_MCT STREQUAL "OFF")
+	set(FEM_USE_MCT TRUE)
+endif()
+
+if(FEM_USE_MCT)
+	message(STATUS "MCT material library: enabled (${MCT_REPO_PATH})")
+	add_library(mct_models SHARED IMPORTED)
+	set_target_properties(mct_models PROPERTIES
+		IMPORTED_LOCATION ${MCT_REPO_PATH}/build/libmaterialModels.so
+		INTERFACE_INCLUDE_DIRECTORIES ${MCT_REPO_PATH}/src
+	)
+else()
+	message(STATUS "MCT material library: disabled — building with built-in materials only")
+endif()
 
 # -----------------------------------------------------------------------------
 # Core library with all solver code.
 # -----------------------------------------------------------------------------
 add_library(fem_core STATIC
 	src/material/neo_hookean.cpp
-	src/material/mct_adapter.cpp
 	src/material/material_orientation.cpp
 	src/quadrature/quadrature_rules.cpp
 	src/element/quad4.cpp
@@ -127,7 +151,13 @@ add_library(fem_core STATIC
 )
 
 target_include_directories(fem_core PUBLIC ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(fem_core PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json mct_models)
+target_link_libraries(fem_core PUBLIC Eigen3::Eigen nlohmann_json::nlohmann_json)
+
+if(FEM_USE_MCT)
+	target_sources(fem_core PRIVATE src/material/mct_adapter.cpp)
+	target_link_libraries(fem_core PUBLIC mct_models)
+	target_compile_definitions(fem_core PUBLIC FEM_HAVE_MCT)
+endif()
 
 # -----------------------------------------------------------------------------
 # fem_run — single-file CLI driver. Reads a JSON config and runs the solver.

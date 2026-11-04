@@ -7,7 +7,9 @@
 
 #include "io/output_fields_standard.h"
 #include "material/material_orientation.h"
+#ifdef FEM_HAVE_MCT
 #include "material/mct_adapter.h"
+#endif
 #include "material/neo_hookean.h"
 
 namespace fs = std::filesystem;
@@ -47,6 +49,7 @@ std::shared_ptr<MaterialModel> buildMaterial(
 	}
 
 	if (type == "mct") {
+#ifdef FEM_HAVE_MCT
 		// MCT adapter: external MCT JSON config under
 		//   { "config_path": "..." }
 		// resolved against the directory of THIS config file. The MCT
@@ -56,6 +59,13 @@ std::shared_ptr<MaterialModel> buildMaterial(
 		const fs::path mctConfigPath =
 			configDir / p.at("config_path").get<std::string>();
 		return std::make_shared<MctAdapter>(mctConfigPath);
+#else
+		(void)configDir;
+		throw std::invalid_argument(
+			"Material type 'mct' requested, but this build has no MCT "
+			"support. Reconfigure with -DFEM_WITH_MCT=ON and a valid "
+			"-DMCT_REPO_PATH.");
+#endif
 	}
 
 	throw std::invalid_argument("Unknown material type: '" + type + "'");
