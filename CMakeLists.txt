@@ -182,6 +182,10 @@ add_executable(test_quadrature tests/test_quadrature.cpp)
 target_link_libraries(test_quadrature PRIVATE fem_core)
 add_test(NAME test_quadrature COMMAND test_quadrature)
 
+add_executable(test_tensors tests/test_tensors.cpp)
+target_link_libraries(test_tensors PRIVATE fem_core)
+add_test(NAME test_tensors COMMAND test_tensors)
+
 add_executable(test_uniaxial_multi_2d tests/test_uniaxial_multi_2d.cpp)
 target_link_libraries(test_uniaxial_multi_2d PRIVATE fem_core)
 add_test(NAME test_uniaxial_multi_2d COMMAND test_uniaxial_multi_2d)
