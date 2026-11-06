@@ -34,6 +34,13 @@
 //     RunConfig itself move-only by default — pass it by value or move
 //     into the consumer.
 
+// Material schema: neo_hookean {mu,k}; mct {config_path};
+// crystal_plasticity {c11,c12,c44,eta,p,h0,tau0,taus,q} under "params".
+// All crystal-plasticity fields are required finite numbers; no extra fields.
+// Stresses use consistent caller units (examples: MPa), eta uses seconds,
+// p and q are dimensionless. Constructor checks: c11 > c12, c44 > 0,
+// eta > 0, p > 0, h0 >= 0, taus > tau0 > 0.
+
 // Mesh-section configuration.
 struct MeshConfig {
 	// Absolute, resolved against the directory of the JSON config.
@@ -70,7 +77,7 @@ struct MaterialEntry {
 	// "name match is the binding" convention).
 	std::string name;
 
-	// Type tag verbatim from the JSON ("neo_hookean", "mct", ...). Kept
+	// Type tag verbatim ("neo_hookean", "mct", "crystal_plasticity"). Kept
 	// for echo and for the v1 single-material echo line.
 	std::string typeName;
 

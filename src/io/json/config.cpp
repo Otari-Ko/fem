@@ -1,11 +1,14 @@
 #include "io/json/config.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <fstream>
 #include <stdexcept>
 #include <utility>
 
 #include "io/output_fields_standard.h"
+#include "material/crystal_plasticity.h"
 #include "material/material_orientation.h"
 #ifdef FEM_HAVE_MCT
 #include "material/mct_adapter.h"
@@ -46,6 +49,32 @@ std::shared_ptr<MaterialModel> buildMaterial(
 		// Note: rho is NOT here — density is a body property under
 		// "mesh.density" (see material_model.h for the rationale).
 		return std::make_shared<NeoHookean>(mu, k);
+	}
+
+	if (type == "crystal_plasticity") {
+		if (!j.contains("params") || !j.at("params").is_object()) {
+			throw std::invalid_argument("crystal_plasticity.params must be an object");
+		}
+		const auto& p = j.at("params");
+		const std::array<const char*, 9> fields{
+			"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"};
+		for (const auto* name : fields) {
+			if (!p.contains(name)) {
+				throw std::invalid_argument(std::string("crystal_plasticity.params: missing field '") + name + "'");
+			}
+			if (!p.at(name).is_number()) {
+				throw std::invalid_argument(std::string("crystal_plasticity.params: '") + name + "' must be a number");
+			}
+		}
+		for (auto it = p.begin(); it != p.end(); ++it) {
+			if (std::find(fields.begin(), fields.end(), it.key()) == fields.end()) {
+				throw std::invalid_argument("crystal_plasticity.params: unknown field '" + it.key() + "'");
+			}
+		}
+		return std::make_shared<CrystalPlasticity>(CrystalPlasticityParams{
+			p.at("c11").get<double>(), p.at("c12").get<double>(), p.at("c44").get<double>(),
+			p.at("eta").get<double>(), p.at("p").get<double>(), p.at("h0").get<double>(),
+			p.at("tau0").get<double>(), p.at("taus").get<double>(), p.at("q").get<double>()});
 	}
 
 	if (type == "mct") {

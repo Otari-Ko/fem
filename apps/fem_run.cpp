@@ -14,6 +14,14 @@
 //
 // Material-binding policy:
 //
+// Material types: "neo_hookean", "mct", "crystal_plasticity".
+// Crystal plasticity requires exactly nine numeric params:
+// {"c11":107300,"c12":60900,"c44":28300,"eta":5,"p":2,
+//  "h0":534,"tau0":60,"taus":108,"q":1.4}.
+// Stresses are in MPa for the mm-tonne-second examples, eta in seconds;
+// c11 > c12, c44 > 0, eta > 0, p > 0, h0 >= 0, taus > tau0 > 0.
+// See examples/crystal_plasticity_single/shear.json for a complete run.
+//
 //   The KEY of every entry in "materials" is the name of a Gmsh volume
 //   PhysicalGroup (PhysicalSurface for 2D meshes; PhysicalVolume for 3D
 //   meshes). There is NO separate assignment block — name match between

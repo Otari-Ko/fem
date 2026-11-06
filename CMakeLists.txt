@@ -192,6 +192,12 @@ target_link_libraries(test_crystal_plasticity PRIVATE fem_core)
 add_test(NAME test_crystal_plasticity COMMAND test_crystal_plasticity
 	${CMAKE_SOURCE_DIR}/tests/fixtures/crystal_plasticity)
 
+add_executable(test_crystal_plasticity_config tests/test_crystal_plasticity_config.cpp)
+target_link_libraries(test_crystal_plasticity_config PRIVATE fem_core)
+add_test(NAME test_crystal_plasticity_config COMMAND test_crystal_plasticity_config
+	${CMAKE_SOURCE_DIR}/examples/crystal_plasticity_single/shear.json
+	${CMAKE_CURRENT_BINARY_DIR}/crystal_plasticity_config_test.json)
+
 add_executable(test_uniaxial_multi_2d tests/test_uniaxial_multi_2d.cpp)
 target_link_libraries(test_uniaxial_multi_2d PRIVATE fem_core)
 add_test(NAME test_uniaxial_multi_2d COMMAND test_uniaxial_multi_2d)
