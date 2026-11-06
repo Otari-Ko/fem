@@ -36,6 +36,16 @@ public:
 	virtual Matrix3d frameAt(const Vector3d& Xref) const = 0;
 };
 
+// One proper-orthogonal crystal frame Q, independent of reference position.
+// Reject non-finite/non-orthogonal matrices; never modifies material history.
+class ConstantOrientation : public MaterialOrientation {
+public:
+	explicit ConstantOrientation(const Matrix3d& Q);
+	Matrix3d frameAt(const Vector3d&) const override { return Q_; }
+private:
+	Matrix3d Q_;
+};
+
 // Cylindrical orientation field.
 //
 // At a reference point X relative to a cylinder of axis `axis` through

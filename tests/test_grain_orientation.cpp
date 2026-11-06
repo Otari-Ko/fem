@@ -12,6 +12,8 @@
 #include "io/gmsh_reader.h"
 #include "io/json/config.h"
 #include "material/neo_hookean.h"
+#include "material/crystal_plasticity.h"
+#include "assembler/serial_assembler.h"
 #include <Eigen/Geometry>
 
 int main(int argc, char** argv)
@@ -45,6 +47,31 @@ int main(int argc, char** argv)
 		ok &= (eulerBungeOrientation(0,std::numbers::pi/2,0)
 			- Eigen::AngleAxisd(std::numbers::pi/2,Vector3d::UnitX()).toRotationMatrix()).norm() < 1e-12;
 		const Matrix3d g = Q.transpose();
+		ConstantOrientation constant(Q);
+		ok &= (constant.frameAt(Vector3d(1,2,3)) - Q).norm() == 0.0;
+		try { ConstantOrientation invalid(Matrix3d::Zero()); ok = false; }
+		catch (const std::invalid_argument&) {}
+		auto crystal = std::make_shared<CrystalPlasticity>(CrystalPlasticityParams{
+			107300,60900,28300,5,2,534,60,108,1.4});
+		std::map<std::string,std::shared_ptr<MaterialModel>> crystals{{"left",crystal},{"right",crystal}};
+		Mesh grains = readGmshMesh(path.string(),ProblemType::PlaneStrain,crystals,1.0,0.0,false);
+		Mesh single = readGmshMesh(path.string(),ProblemType::PlaneStrain,crystal,1.0,0.0,false);
+		auto frame = std::make_shared<ConstantOrientation>(Q);
+		for (Mesh* mesh : {&grains,&single}) {
+			for (auto& element : mesh->elements()) element->setOrientation(frame);
+			for (int n = 0; n < mesh->numNodes(); ++n) {
+				mesh->u()(2*n) = 0.02*mesh->X0()(2*n+1) + 0.01*mesh->X0()(2*n);
+				mesh->u()(2*n+1) = -0.005*mesh->X0()(2*n+1);
+			}
+		}
+		SerialAssembler assembler;
+		VectorXd fGrains, fSingle;
+		assembler.assembleInternalForce(grains,1e-4,fGrains);
+		assembler.assembleInternalForce(single,1e-4,fSingle);
+		const double forceError = (fGrains-fSingle).norm()/fSingle.norm();
+		ok &= forceError < 1e-12;
+		ok &= grains.elements()[0]->gaussPointState(0).odqvist > 0;
+		std::printf("  [same-orientation grains] relative force error=%.3e\n",forceError);
 		ok &= (eulerBungeOrientation(std::atan2(g(2,0),-g(2,1)),
 			std::acos(g(2,2)), std::atan2(g(0,2),g(1,2))) - Q).norm() < 1e-12;
 		const std::filesystem::path scratch(argv[2]);

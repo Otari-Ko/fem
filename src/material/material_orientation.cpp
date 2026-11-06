@@ -3,6 +3,14 @@
 #include <cassert>
 #include <stdexcept>
 
+ConstantOrientation::ConstantOrientation(const Matrix3d& Q) : Q_(Q)
+{
+	if (!Q.allFinite() || (Q.transpose() * Q - Matrix3d::Identity()).norm() > 1e-10
+		|| std::abs(Q.determinant() - 1.0) > 1e-10) {
+		throw std::invalid_argument("ConstantOrientation: Q must be proper orthogonal");
+	}
+}
+
 CylindricalOrientation::CylindricalOrientation(
 	const Vector3d& axis, const Vector3d& origin)
 	: origin_(origin)
