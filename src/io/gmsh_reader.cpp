@@ -515,6 +515,7 @@ void registerPhysicalGroups(
 struct MaterialBinding {
 	std::vector<std::shared_ptr<MaterialModel>> materials;
 	std::vector<int> materialIndexPerElement;
+	std::vector<std::string> regionNames;
 };
 
 MaterialBinding bindMaterialsByGroupName(
@@ -548,6 +549,7 @@ MaterialBinding bindMaterialsByGroupName(
 	std::map<std::string, int> nameToMatIdx;
 	std::vector<std::shared_ptr<MaterialModel>> materials;
 	materials.reserve(materialsByName.size());
+	std::vector<std::string> regionNames;
 	for (const auto& [name, mat] : materialsByName) {
 		if (!mat) {
 			throw std::invalid_argument(
@@ -555,6 +557,7 @@ MaterialBinding bindMaterialsByGroupName(
 		}
 		nameToMatIdx[name] = static_cast<int>(materials.size());
 		materials.push_back(mat);
+		regionNames.push_back(name);
 	}
 
 	// Coverage check (1): every volume PhysicalGroup needs a JSON entry.
@@ -588,7 +591,7 @@ MaterialBinding bindMaterialsByGroupName(
 		materialIndexPerElement[e] = nameToMatIdx.at(itEnt->second);
 	}
 
-	return {std::move(materials), std::move(materialIndexPerElement)};
+	return {std::move(materials), std::move(materialIndexPerElement), std::move(regionNames)};
 }
 
 } // namespace
@@ -645,7 +648,7 @@ Mesh readGmshMesh(
 	Mesh mesh(m.meshDim, std::move(X0), std::move(elements),
 		std::move(binding.materials),
 		std::move(binding.materialIndexPerElement),
-		density);
+		density, std::move(binding.regionNames));
 
 	registerPhysicalGroups(mesh, m, buildFaceMap(m.volElems, m.meshDim));
 	return mesh;

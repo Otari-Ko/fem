@@ -78,7 +78,13 @@ public:
 		std::vector<std::unique_ptr<Element>> elements,
 		std::vector<std::shared_ptr<MaterialModel>> materials,
 		std::vector<int> materialIndexPerElement,
-		double density);
+		double density,
+		std::vector<std::string> regionNames = {});
+
+	// Region index of element e; zero for the homogeneous constructor.
+	// Named regions use the same order as the material registry.
+	int elementRegion(int e) const { return materialIndexPerElement_.at(e); }
+	const std::vector<std::string>& regionNames() const { return regionNames_; }
 
 	// Spatial dimension (2 or 3).
 	int dim() const { return dim_; }
@@ -170,6 +176,8 @@ private:
 	// single-material constructor pushes one material here and binds it
 	// to every element via Element::setMaterial.
 	std::vector<std::shared_ptr<MaterialModel>> materials_;
+	std::vector<int> materialIndexPerElement_;
+	std::vector<std::string> regionNames_;
 
 	// Reference mass density. Single scalar — see density() accessor.
 	double density_;

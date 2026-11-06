@@ -31,6 +31,7 @@ Mesh::Mesh(
 	// immutable thereafter — see Element::initializeReferenceCache and
 	// the GaussPoint header for the Total Lagrangian invariant.
 	materials_.push_back(std::move(material));
+	materialIndexPerElement_.assign(elements_.size(), 0);
 	for (auto& elem : elements_) {
 		assert(elem->dim() == dim_);
 		elem->setMaterial(materials_.front());
@@ -44,19 +45,23 @@ Mesh::Mesh(
 	std::vector<std::unique_ptr<Element>> elements,
 	std::vector<std::shared_ptr<MaterialModel>> materials,
 	std::vector<int> materialIndexPerElement,
-	double density)
+	double density,
+	std::vector<std::string> regionNames)
 	: dim_(dim),
 	  X0_(std::move(refCoords)),
 	  elements_(std::move(elements)),
 	  materials_(std::move(materials)),
+	  materialIndexPerElement_(std::move(materialIndexPerElement)),
+	  regionNames_(std::move(regionNames)),
 	  density_(density)
 {
 	assert(dim_ == 2 || dim_ == 3);
 	assert(X0_.size() % dim_ == 0);
 	assert(!materials_.empty() && "Mesh: material registry is empty");
 	assert(density_ > 0.0 && "Mesh: density must be positive");
-	assert(materialIndexPerElement.size() == elements_.size()
+	assert(materialIndexPerElement_.size() == elements_.size()
 		&& "Mesh: materialIndexPerElement must be parallel to elements");
+	assert(regionNames_.empty() || regionNames_.size() == materials_.size());
 
 	u_ = VectorXd::Zero(X0_.size());
 	v_ = VectorXd::Zero(X0_.size());
@@ -71,7 +76,7 @@ Mesh::Mesh(
 		assert(m && "Mesh: null material in registry");
 	}
 	for (std::size_t e = 0; e < elements_.size(); ++e) {
-		const int mi = materialIndexPerElement[e];
+		const int mi = materialIndexPerElement_[e];
 		assert(mi >= 0 && static_cast<std::size_t>(mi) < materials_.size()
 			&& "Mesh: material index out of range");
 		Element& elem = *elements_[e];
