@@ -176,6 +176,11 @@ target_link_libraries(test_grain_orientation PRIVATE fem_core)
 add_test(NAME test_grain_orientation COMMAND test_grain_orientation
 	${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/grain_orientation_test.json)
 
+add_test(NAME test_material_groups COMMAND ${CMAKE_COMMAND}
+	-DFEM_RUN=$<TARGET_FILE:fem_run> -DFIXTURES=${CMAKE_SOURCE_DIR}/tests/fixtures
+	-DWORK=${CMAKE_CURRENT_BINARY_DIR}/material_groups_test
+	-P ${CMAKE_SOURCE_DIR}/tests/test_material_groups.cmake)
+
 add_executable(test_uniaxial_2d tests/test_uniaxial_2d.cpp)
 target_link_libraries(test_uniaxial_2d PRIVATE fem_core)
 add_test(NAME test_uniaxial_2d COMMAND test_uniaxial_2d)

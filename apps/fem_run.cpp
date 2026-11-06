@@ -22,27 +22,21 @@
 // c11 > c12, c44 > 0, eta > 0, p > 0, h0 >= 0, taus > tau0 > 0.
 // See examples/crystal_plasticity_single/shear.json for a complete run.
 //
-//   The KEY of every entry in "materials" is the name of a Gmsh volume
-//   PhysicalGroup (PhysicalSurface for 2D meshes; PhysicalVolume for 3D
-//   meshes). There is NO separate assignment block — name match between
-//   the gmsh group and the JSON key IS the binding.
+//   With no "groups": one material binds to all elements; multiple entries
+//   match volume PhysicalGroup names by key. If any entry has "groups",
+//   all entries use strict coverage: exact names or trailing-star prefixes,
+//   every rule matches, and every volume group belongs to one entry.
+//   An entry without groups then uses its key. One legacy entry with an
+//   orientation CSV binds its rows to all volume groups by name.
 //
-//   The full policy by cardinality:
-//
-//     | "materials" entries | behavior                                       |
-//     | ------------------- | ---------------------------------------------- |
-//     | 1                   | bind to every element regardless of group name |
-//     |                     | (convenience for single-material debugging)    |
-//     | >= 2                | strict name match against gmsh volume groups;  |
-//     |                     | every gmsh group MUST find a JSON key with the |
-//     |                     | same name, and every JSON key MUST match some  |
-//     |                     | gmsh group (both directions validated)         |
-//     | 0                   | error                                          |
+//   Euler orientations: {"type":"euler_bunge","angles":[phi1,Phi,phi2]}
+//   or {"type":"euler_bunge","file":"grains.csv"}, radians, paths relative
+//   to the JSON. CSV header: group,phi1,Phi,phi2; exact coverage required.
 //
 //   A material entry may carry an optional "orientation" object to model
 //   curvilinear anisotropy (the material's stiffness axes follow a frame
 //   that varies with position). Currently the analytical cylindrical field
-//   is supported:
+//   remains available:
 //
 //     "materials": {
 //       "wall": {
@@ -58,9 +52,7 @@
 //
 //   Local axes map as 1=axial, 2=circumferential, 3=radial. Orientation is
 //   evaluated once per Gauss point from the reference configuration. It is
-//   currently supported only with a SINGLE material entry (per-region
-//   orientation needs an element->region map not yet exposed); a
-//   multi-material config requesting orientation is rejected.
+//   supported per region with either one or several material entries.
 
 #include <algorithm>
 #include <chrono>
@@ -69,6 +61,8 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -88,6 +82,57 @@
 #include "solver/explicit_cd.h"
 
 namespace {
+
+// Expand exact/prefix group rules into one material entry per volume group.
+// A sole legacy entry with CSV binds to all volume groups by their names.
+std::map<std::string, const MaterialEntry*> resolveMaterialGroups(
+	const std::vector<MaterialEntry>& materials,
+	const std::vector<std::string>& groups, bool soleCsv)
+{
+	std::map<std::string, const MaterialEntry*> owners;
+	std::vector<std::string> errors;
+	for (const auto& material : materials) {
+		std::set<std::string> selected;
+		if (soleCsv) {
+			selected.insert(groups.begin(), groups.end());
+		} else {
+			const auto patterns = material.groups.value_or(std::vector<std::string>{material.name});
+			for (const auto& pattern : patterns) {
+				bool matched = false;
+				for (const auto& group : groups) {
+					const bool match = material.groups.has_value() && pattern.ends_with('*')
+						? group.starts_with(pattern.substr(0, pattern.size()-1)) : group == pattern;
+					if (match) { selected.insert(group); matched = true; }
+				}
+				if (!matched) errors.push_back("unmatched pattern '" + pattern + "' of '" + material.name + "'");
+			}
+		}
+		for (const auto& group : selected) {
+			if (!owners.emplace(group, &material).second)
+				errors.push_back("group '" + group + "' assigned to multiple materials");
+		}
+	}
+	for (const auto& group : groups)
+		if (!owners.contains(group)) errors.push_back("unbound group '" + group + "'");
+	if (groups.empty()) errors.push_back("mesh has no volume PhysicalGroups");
+	for (const auto& material : materials) {
+		if (material.grainOrientations.empty()) continue;
+		for (const auto& [group, entry] : owners)
+			if (entry == &material && !material.grainOrientations.contains(group))
+				errors.push_back("missing orientation for group '" + group + "'");
+		for (const auto& [group, Q] : material.grainOrientations) {
+			(void)Q;
+			if (!owners.contains(group) || owners.at(group) != &material)
+				errors.push_back("orphan orientation group '" + group + "' for '" + material.name + "'");
+		}
+	}
+	if (!errors.empty()) {
+		std::string message = "material group binding:";
+		for (const auto& error : errors) message += " " + error + ";";
+		throw std::invalid_argument(message);
+	}
+	return owners;
+}
 
 // Pretty-print the field list for the startup echo line.
 std::string fieldListString(
@@ -151,41 +196,33 @@ int main(int argc, char** argv)
 		// per element (one in the single-material path, per-region in the
 		// multi-material path), then fills the per-Gauss-point reference cache.
 		// ---------------------------------------------------------------------
+		const bool explicitGroups = std::any_of(cfg.materials.begin(), cfg.materials.end(),
+			[](const MaterialEntry& m) { return m.groups.has_value(); });
+		const bool soleCsv = cfg.materials.size() == 1 && !explicitGroups
+			&& !cfg.materials.front().grainOrientations.empty();
+		const bool anyCsv = std::any_of(cfg.materials.begin(), cfg.materials.end(),
+			[](const MaterialEntry& m) { return !m.grainOrientations.empty(); });
+		std::map<std::string, const MaterialEntry*> regions;
+		if (explicitGroups || anyCsv) {
+			regions = resolveMaterialGroups(cfg.materials,
+				readGmshVolumeGroupNames(cfg.mesh.path.string(), cfg.mesh.problemType), soleCsv);
+		} else if (cfg.materials.size() > 1) {
+			for (const auto& entry : cfg.materials) regions.emplace(entry.name, &entry);
+		}
 		Mesh mesh = [&] {
-			if (cfg.materials.size() == 1) {
+			if (regions.empty()) {
 				const MaterialEntry& mat = cfg.materials.front();
-				std::cout << std::format(
-					"[fem_run] material:  \"{}\"  (type={})  "
-					"bound to all elements\n",
+				std::cout << std::format("[fem_run] material: \"{}\" (type={}) bound to all elements\n",
 					mat.name, mat.typeName);
-				return readGmshMesh(
-					cfg.mesh.path.string(),
-					cfg.mesh.problemType,
-					mat.model,
-					cfg.mesh.density,
-					cfg.mesh.hourglassStiffness,
-					cfg.mesh.reducedIntegration);
-			} else {
-				std::map<std::string, std::shared_ptr<MaterialModel>>
-					materialsByName;
-				for (const auto& e : cfg.materials) {
-					std::cout << std::format(
-						"[fem_run] material:  \"{}\"  (type={})  "
-						"bound to gmsh PhysicalGroup \"{}\"\n",
-						e.name, e.typeName, e.name);
-					if (!materialsByName.emplace(e.name, e.model).second) {
-						throw std::runtime_error(std::format(
-							"duplicate material name in JSON: '{}'", e.name));
-					}
-				}
-				return readGmshMesh(
-					cfg.mesh.path.string(),
-					cfg.mesh.problemType,
-					materialsByName,
-					cfg.mesh.density,
-					cfg.mesh.hourglassStiffness,
-					cfg.mesh.reducedIntegration);
+				return readGmshMesh(cfg.mesh.path.string(), cfg.mesh.problemType,
+					mat.model, cfg.mesh.density, cfg.mesh.hourglassStiffness, cfg.mesh.reducedIntegration);
 			}
+			std::map<std::string, std::shared_ptr<MaterialModel>> materialsByName;
+			for (const auto& [group, entry] : regions) materialsByName.emplace(group, entry->model);
+			std::cout << std::format("[fem_run] regions: {} groups, {} material entries\n",
+				regions.size(), cfg.materials.size());
+			return readGmshMesh(cfg.mesh.path.string(), cfg.mesh.problemType, materialsByName,
+				cfg.mesh.density, cfg.mesh.hourglassStiffness, cfg.mesh.reducedIntegration);
 		}();
 
 		std::cout << std::format(
@@ -201,42 +238,23 @@ int main(int argc, char** argv)
 			cfg.mesh.integrationRule,
 			cfg.mesh.hourglassStiffness);
 
-		// ---------------------------------------------------------------------
-		// Step 4b. Material-axis orientation (anisotropy).
-		//
-		// A material entry may carry an "orientation" field (e.g. cylindrical
-		// anisotropy). Q depends only on the reference configuration, so it is
-		// evaluated per Gauss point now that the mesh — and therefore every
-		// element's reference cache — is built. Element::setOrientation(null)
-		// is a no-op, so isotropically-oriented runs cost nothing here.
-		//
-		// Per-region orientation requires the element->region mapping, which
-		// the Mesh does not currently expose; until it does, orientation is
-		// supported only in the single-material case (one field applied to
-		// every element). A multi-material config that asks for orientation is
-		// rejected explicitly rather than silently ignored.
-		// ---------------------------------------------------------------------
-		{
-			const bool anyOrientation = std::any_of(
-				cfg.materials.begin(), cfg.materials.end(),
-				[](const MaterialEntry& m) { return m.orientation != nullptr; });
-			if (anyOrientation) {
-				if (cfg.materials.size() != 1) {
-					throw std::runtime_error(
-						"material \"orientation\" is currently supported only "
-						"with a single material entry (per-region orientation "
-						"needs the element-region map, not yet exposed)");
-				}
-				const auto& field = cfg.materials.front().orientation;
-				for (auto& elem : mesh.elements()) {
-					elem->setOrientation(field);
-				}
-				std::cout << std::format(
-					"[fem_run] orientation: material-axis field bound to all "
-					"{} elements\n",
-					mesh.numElements());
-			}
+		// Step 4b. Build one field per region; evaluate Q once per Gauss point.
+		auto frameFor = [](const MaterialEntry& entry, const std::string& group)
+			-> std::shared_ptr<const MaterialOrientation> {
+			if (entry.eulerOrientation)
+				return std::make_shared<ConstantOrientation>(*entry.eulerOrientation);
+			if (!entry.grainOrientations.empty())
+				return std::make_shared<ConstantOrientation>(entry.grainOrientations.at(group));
+			return entry.orientation;
+		};
+		std::vector<std::shared_ptr<const MaterialOrientation>> frames;
+		if (regions.empty()) {
+			frames.push_back(frameFor(cfg.materials.front(), ""));
+		} else {
+			for (const auto& name : mesh.regionNames()) frames.push_back(frameFor(*regions.at(name), name));
 		}
+		for (int e = 0; e < mesh.numElements(); ++e)
+			mesh.elements()[e]->setOrientation(frames.at(mesh.elementRegion(e)));
 
 		// ---------------------------------------------------------------------
 		// Step 5. Boundary conditions. The "boundary_conditions" section was
