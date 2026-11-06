@@ -171,6 +171,18 @@ target_link_libraries(fem_run PRIVATE fem_core)
 # -----------------------------------------------------------------------------
 enable_testing()
 
+add_executable(test_generated_mesh tests/test_generated_mesh.cpp)
+target_link_libraries(test_generated_mesh PRIVATE fem_core)
+add_test(NAME test_generated_mesh COMMAND test_generated_mesh
+	${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/tests/fixtures)
+
+find_package(Python3 3.8 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+	add_test(NAME test_polycrystal_tools COMMAND ${Python3_EXECUTABLE}
+		${CMAKE_SOURCE_DIR}/tests/test_polycrystal_tools.py ${CMAKE_SOURCE_DIR}
+		$<TARGET_FILE:fem_run> $<TARGET_FILE:test_generated_mesh> ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
 add_executable(test_grain_orientation tests/test_grain_orientation.cpp)
 target_link_libraries(test_grain_orientation PRIVATE fem_core)
 add_test(NAME test_grain_orientation COMMAND test_grain_orientation
