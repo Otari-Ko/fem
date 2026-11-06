@@ -127,9 +127,10 @@ In `src/io/json/config.cpp`, function `buildMaterial`, add a branch next to
 
 An optional `"orientation": {"type": "cylindrical", "axis": "Z", "origin": [0,0,0]}`
 inside the material entry rotates `F` into a local material frame
-(1 = axial, 2 = circumferential, 3 = radial) before your law is called — useful
-for anisotropic materials. It is currently supported only with a single
-material entry.
+(1 = radial, 2 = axial, 3 = circumferential) before your law is called — useful
+for anisotropic materials. Per-region orientations are supported with one
+or several material entries. Bunge angles and per-grain CSV files are described
+in [crystal_plasticity.md](crystal_plasticity.md).
 
 ### Checking a new material
 

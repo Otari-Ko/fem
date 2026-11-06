@@ -111,7 +111,7 @@ std::shared_ptr<MaterialModel> buildMaterial(
 //       "origin": [0.0, 0.0, 0.0]       // a point on the axis (optional,
 //   }                                   // defaults to the global origin)
 //
-// The local axes map as 1=axial, 2=circumferential, 3=radial — see
+// The local axes map as 1=radial, 2=axial, 3=circumferential — see
 // CylindricalOrientation.
 std::shared_ptr<const MaterialOrientation> buildOrientation(const json& jMat)
 {

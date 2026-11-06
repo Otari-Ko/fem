@@ -74,6 +74,6 @@ public:
 	Matrix3d frameAt(const Vector3d& Xref) const override;
 
 private:
-	Vector3d axis_;    // unit axial direction (local axis 1)
+	Vector3d axis_;    // unit axial direction (local axis 2)
 	Vector3d origin_;  // a point on the axis
 };

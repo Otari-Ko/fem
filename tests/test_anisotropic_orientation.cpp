@@ -3,7 +3,7 @@
 // Two checks, no anisotropic material required:
 //
 //   1. CylindricalOrientation builds a proper orthonormal triad
-//      Q = [axial | circumferential | radial] at sample points, with
+//      Q = [radial | axial | circumferential] at sample points, with
 //      det Q = +1 and the expected axis directions.
 //
 //   2. Isotropic invariance. For an isotropic hyperelastic material the

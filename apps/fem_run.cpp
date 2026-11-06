@@ -50,7 +50,7 @@
 //       }
 //     }
 //
-//   Local axes map as 1=axial, 2=circumferential, 3=radial. Orientation is
+//   Local axes map as 1=radial, 2=axial, 3=circumferential. Orientation is
 //   evaluated once per Gauss point from the reference configuration. It is
 //   supported per region with either one or several material entries.
 
