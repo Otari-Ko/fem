@@ -128,6 +128,7 @@ endif()
 # -----------------------------------------------------------------------------
 add_library(fem_core STATIC
 	src/material/neo_hookean.cpp
+	src/material/crystal_plasticity.cpp
 	src/material/material_orientation.cpp
 	src/quadrature/quadrature_rules.cpp
 	src/element/quad4.cpp
@@ -185,6 +186,11 @@ add_test(NAME test_quadrature COMMAND test_quadrature)
 add_executable(test_tensors tests/test_tensors.cpp)
 target_link_libraries(test_tensors PRIVATE fem_core)
 add_test(NAME test_tensors COMMAND test_tensors)
+
+add_executable(test_crystal_plasticity tests/test_crystal_plasticity.cpp)
+target_link_libraries(test_crystal_plasticity PRIVATE fem_core)
+add_test(NAME test_crystal_plasticity COMMAND test_crystal_plasticity
+	${CMAKE_SOURCE_DIR}/tests/fixtures/crystal_plasticity)
 
 add_executable(test_uniaxial_multi_2d tests/test_uniaxial_multi_2d.cpp)
 target_link_libraries(test_uniaxial_multi_2d PRIVATE fem_core)
