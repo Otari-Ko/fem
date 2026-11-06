@@ -78,9 +78,8 @@ struct MaterialEntry {
 	std::optional<std::vector<std::string>> groups;
 	std::optional<Matrix3d> eulerOrientation;
 	std::map<std::string, Matrix3d> grainOrientations;
-	// Map key from the JSON. Doubles as the gmsh volume PhysicalGroup name
-	// the material binds to (see apps/fem_run.cpp / CLAUDE.md for the
-	// "name match is the binding" convention).
+	// Map key from the JSON; the exact group name when strict binding is
+	// active and this entry has no explicit groups.
 	std::string name;
 
 	// Type tag verbatim ("neo_hookean", "mct", "crystal_plasticity"). Kept
@@ -92,11 +91,9 @@ struct MaterialEntry {
 	// Element::setMaterial.
 	std::shared_ptr<MaterialModel> model;
 
-	// Optional material-axis orientation field for this region, built from
-	// the entry's "orientation" object (e.g. cylindrical anisotropy). Null
-	// when the JSON entry has no "orientation" key — the region then runs
-	// in the global frame. Bound to the region's elements via
-	// Element::setOrientation after the mesh is built.
+	// Analytical field (cylindrical); Euler data is stored above. Bound via
+	// Element::setOrientation after mesh load. With neither form the region
+	// runs in the global frame.
 	std::shared_ptr<const MaterialOrientation> orientation;
 };
 

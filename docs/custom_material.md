@@ -73,6 +73,7 @@ private:
 ```
 
 Rules:
+
 - `F` is always 3×3, also in 2D (the element fills in `F33`).
 - Return a **symmetric** `Pk2nd`.
 - Density is not a material parameter — it is set once in `mesh.density`.

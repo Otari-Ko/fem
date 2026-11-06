@@ -1,6 +1,22 @@
 #pragma once
 
+#include <unordered_map>
+
 #include "io/output_field.h"
+
+class Mesh;
+
+// Element region index, in sorted physical-group-name order for Gmsh meshes.
+// Bind once after mesh construction; the mesh must outlive evaluations.
+class RegionIdField : public OutputField {
+public:
+	std::string name() const override { return "region_id"; }
+	int numComponents() const override { return 1; }
+	void bindMesh(const Mesh& mesh);
+	void evaluate(Element& e, const VectorXd& X0, const VectorXd& u, double* out) const override;
+private:
+	std::unordered_map<const Element*, int> regions_;
+};
 
 // Standard cell-centered fields shipped with the solver. Each is computed
 // from the volume-weighted Cauchy stress returned by

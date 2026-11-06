@@ -11,6 +11,7 @@
 
 #include "io/gmsh_reader.h"
 #include "io/json/config.h"
+#include "io/output_fields_standard.h"
 #include "material/neo_hookean.h"
 #include "material/crystal_plasticity.h"
 #include "assembler/serial_assembler.h"
@@ -28,9 +29,15 @@ int main(int argc, char** argv)
 			materials, 1.0, 0.0, false);
 		Mesh plain = readGmshMesh(path.string(), ProblemType::PlaneStrain,
 			material, 1.0, 0.0, false);
+		RegionIdField field;
+		field.bindMesh(regions);
+		double region0 = -1, region1 = -1;
+		field.evaluate(*regions.elements()[0],regions.X0(),regions.u(),&region0);
+		field.evaluate(*regions.elements()[1],regions.X0(),regions.u(),&region1);
 		bool ok = regions.regionNames() == std::vector<std::string>{"left", "right"}
 			&& regions.elementRegion(0) == 0 && regions.elementRegion(1) == 1
 			&& plain.regionNames().empty() && plain.elementRegion(1) == 0;
+		ok &= region0 == 0.0 && region1 == 1.0;
 		ok &= readGmshVolumeGroupNames(path.string(), ProblemType::PlaneStrain)
 			== std::vector<std::string>{"left", "right"};
 		const auto cube = std::filesystem::path(argv[1]) / "examples/crystal_plasticity_single/cube.msh";
@@ -88,6 +95,22 @@ int main(int argc, char** argv)
 		auto cfg = load(doc);
 		ok &= cfg.materials[0].groups->size() == 2;
 		ok &= ((*cfg.materials[0].eulerOrientation) - Q).norm() < 1e-12;
+		for (const auto& invalid : {
+			nlohmann::json{{"type","euler_bunge"}},
+			nlohmann::json{{"type","euler_bunge"},{"angles",{0,0,0}},{"file","unused.csv"}},
+			nlohmann::json{{"type","euler_bunge"},{"angles",{0,0}}},
+			nlohmann::json{{"type","euler_bunge"},{"angles",{0,"bad",0}}},
+			nlohmann::json{{"type","euler_bunge"},{"file",42}}}) {
+			auto bad = doc;
+			bad["materials"]["body"]["orientation"] = invalid;
+			try { (void)load(bad); ok = false; } catch (const std::invalid_argument&) {}
+		}
+		for (const auto& invalid : {nlohmann::json("grain_*"), nlohmann::json::array({42}),
+			nlohmann::json::array({""}), nlohmann::json::array({"grain_**"})}) {
+			auto bad = doc;
+			bad["materials"]["body"]["groups"] = invalid;
+			try { (void)load(bad); ok = false; } catch (const std::invalid_argument&) {}
+		}
 		doc["materials"]["body"]["orientation"] = {{"type","euler_bunge"},{"file",csv.filename().string()}};
 		{ std::ofstream output(csv); output << "group,phi1,Phi,phi2\r\nleft,0.4,0.7,1.2\r\nright,0,0,0\r\n"; }
 		cfg = load(doc);

@@ -2,6 +2,22 @@
 
 #include <cmath>
 
+#include "mesh/mesh.h"
+
+void RegionIdField::bindMesh(const Mesh& mesh)
+{
+	regions_.clear();
+	regions_.reserve(mesh.elements().size());
+	for (int e = 0; e < mesh.numElements(); ++e)
+		regions_.emplace(mesh.elements()[e].get(), mesh.elementRegion(e));
+}
+
+void RegionIdField::evaluate(
+	Element& e, const VectorXd& /*X0*/, const VectorXd& /*u*/, double* out) const
+{
+	out[0] = regions_.at(&e);
+}
+
 void CauchyStressField::evaluate(
 	Element& e,
 	const VectorXd& X0,

@@ -74,6 +74,7 @@
 #include "io/gmsh_reader.h"
 #include "io/json/config.h"
 #include "io/output_field.h"
+#include "io/output_fields_standard.h"
 #include "io/time_probe.h"
 #include "io/time_series_recorder.h"
 #include "io/vtk_snapshot_observer.h"
@@ -177,12 +178,8 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Step 3. Resolve the material-binding policy (see header comment).
 		//
-		//   1 material  → bound to every element regardless of group name
-		//                 (single-material readGmshMesh path).
-		//   >= 2        → strict name match against gmsh volume PhysicalGroups
-		//                 (multi-material readGmshMesh path); both readGmshMesh
-		//                 and Mesh ctor validate that every group has a
-		//                 material and every material matches a group.
+		// Explicit groups or CSV require named-region binding. Otherwise
+		// retain the legacy cardinality rule described in the header.
 		// ---------------------------------------------------------------------
 		if (cfg.materials.empty()) {
 			throw std::runtime_error(
@@ -300,6 +297,9 @@ int main(int argc, char** argv)
 		ExplicitCDSolver solver(mesh, assembler, std::move(bcs), ts);
 
 		VtkWriter writer(cfg.output.directory.string(), cfg.output.stem);
+		for (auto& field : cfg.output.fields) {
+			if (auto* regionIds = dynamic_cast<RegionIdField*>(field.get())) regionIds->bindMesh(mesh);
+		}
 		writer.setCellFields(std::move(cfg.output.fields));
 		solver.addObserver(std::make_shared<VtkSnapshotObserver>(
 			std::move(writer), cfg.output.everyNSteps));

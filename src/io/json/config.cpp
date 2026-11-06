@@ -167,6 +167,7 @@ std::vector<std::unique_ptr<OutputField>> buildOutputFields(const json& list)
 		if      (name == "cauchy_stress") out.push_back(std::make_unique<CauchyStressField>());
 		else if (name == "von_mises")     out.push_back(std::make_unique<VonMisesField>());
 		else if (name == "mean_odqvist")  out.push_back(std::make_unique<MeanOdqvistField>());
+		else if (name == "region_id")     out.push_back(std::make_unique<RegionIdField>());
 		else throw std::invalid_argument("Unknown output field: '" + name + "'");
 	}
 	return out;
@@ -255,11 +256,7 @@ std::vector<MaterialEntry> parseMaterials(
 			"the gmsh volume PhysicalGroup names");
 	}
 
-	// Cardinality is NOT validated here — the parser only constructs
-	// MaterialEntries. The actual binding policy (1 material → apply to
-	// all regardless of names; ≥2 materials → name match against gmsh
-	// volume groups) is enforced by the caller (fem_run) where it has
-	// access to mesh metadata.
+	// Binding is validated in fem_run, where mesh group names are available.
 	std::vector<MaterialEntry> out;
 	out.reserve(j.size());
 	for (auto it = j.begin(); it != j.end(); ++it) {
