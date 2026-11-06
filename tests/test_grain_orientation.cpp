@@ -21,9 +21,18 @@ int main(int argc, char** argv)
 			materials, 1.0, 0.0, false);
 		Mesh plain = readGmshMesh(path.string(), ProblemType::PlaneStrain,
 			material, 1.0, 0.0, false);
-		const bool ok = regions.regionNames() == std::vector<std::string>{"left", "right"}
+		bool ok = regions.regionNames() == std::vector<std::string>{"left", "right"}
 			&& regions.elementRegion(0) == 0 && regions.elementRegion(1) == 1
 			&& plain.regionNames().empty() && plain.elementRegion(1) == 0;
+		ok &= readGmshVolumeGroupNames(path.string(), ProblemType::PlaneStrain)
+			== std::vector<std::string>{"left", "right"};
+		const auto cube = std::filesystem::path(argv[1]) / "examples/crystal_plasticity_single/cube.msh";
+		ok &= readGmshVolumeGroupNames(cube.string(), ProblemType::ThreeDimensional)
+			== std::vector<std::string>{"body"};
+		try {
+			(void)readGmshVolumeGroupNames(cube.string(), ProblemType::PlaneStrain);
+			ok = false;
+		} catch (const std::invalid_argument&) {}
 		std::printf("%s\n", ok ? "PASS" : "FAIL");
 		return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 	} catch (const std::exception& error) {

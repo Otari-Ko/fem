@@ -3,10 +3,16 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/problem_type.h"
 #include "material/material_model.h"
 #include "mesh/mesh.h"
+
+// Sorted unique physical-group names at the problem's volume dimension
+// (2 for planar/axisymmetric, 3 for three-dimensional). Reject dim mismatch.
+std::vector<std::string> readGmshVolumeGroupNames(
+	const std::string& path, ProblemType problemType);
 
 // Read a Gmsh ASCII .msh file (format version 4.x) and return a fully
 // populated Mesh.

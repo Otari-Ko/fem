@@ -596,6 +596,22 @@ MaterialBinding bindMaterialsByGroupName(
 
 } // namespace
 
+std::vector<std::string> readGmshVolumeGroupNames(
+	const std::string& path, ProblemType problemType)
+{
+	const ParsedMsh m = parseGmshFile(path);
+	const int dim = problemType == ProblemType::ThreeDimensional ? 3 : 2;
+	if (m.meshDim != dim) {
+		throw std::invalid_argument("readGmshVolumeGroupNames: problem dimension does not match mesh");
+	}
+	std::vector<std::string> names;
+	for (const auto& group : m.physNames)
+		if (group.dim == dim) names.push_back(group.name);
+	std::sort(names.begin(), names.end());
+	names.erase(std::unique(names.begin(), names.end()), names.end());
+	return names;
+}
+
 Mesh readGmshMesh(
 	const std::string& path,
 	ProblemType problemType,
