@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <utility>
 
@@ -199,6 +200,52 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 	return cfg;
 }
 
+// Read unquoted group,phi1,Phi,phi2 rows; angles are finite radians.
+// Duplicate groups, malformed rows and missing files are configuration errors.
+std::map<std::string, Matrix3d> readBungeCsv(const fs::path& path)
+{
+	std::ifstream input(path);
+	if (!input) throw std::invalid_argument("orientation.file: cannot open " + path.string());
+	std::string line;
+	std::getline(input, line);
+	if (!line.empty() && line.back() == '\r') line.pop_back();
+	if (line != "group,phi1,Phi,phi2")
+		throw std::invalid_argument("orientation CSV: expected group,phi1,Phi,phi2 header");
+	std::map<std::string, Matrix3d> rows;
+	int lineNumber = 1;
+	while (std::getline(input, line)) {
+		++lineNumber;
+		if (!line.empty() && line.back() == '\r') line.pop_back();
+		if (line.empty()) continue;
+		std::istringstream row(line);
+		std::array<std::string, 4> fields;
+		for (auto& field : fields) {
+			if (!std::getline(row, field, ','))
+				throw std::invalid_argument("orientation CSV: missing column at line " + std::to_string(lineNumber));
+			const auto first = field.find_first_not_of(" \t");
+			field = first == std::string::npos ? "" : field.substr(first, field.find_last_not_of(" \t") - first + 1);
+		}
+		std::string extra;
+		if (std::getline(row, extra, ',') || line.ends_with(',') || fields[0].empty())
+			throw std::invalid_argument("orientation CSV: invalid group or column count at line " + std::to_string(lineNumber));
+		std::array<double, 3> angles;
+		for (int i = 0; i < 3; ++i) {
+			try {
+				std::size_t used;
+				angles[i] = std::stod(fields[i + 1], &used);
+				if (used != fields[i + 1].size() || !std::isfinite(angles[i])) throw std::invalid_argument("angle");
+			} catch (const std::exception&) {
+				throw std::invalid_argument("orientation CSV: invalid angle at line " + std::to_string(lineNumber));
+			}
+		}
+		const Matrix3d Q = eulerBungeOrientation(angles[0], angles[1], angles[2]);
+		if (!rows.emplace(fields[0], Q).second)
+			throw std::invalid_argument("orientation CSV: duplicate group '" + fields[0] + "'");
+	}
+	if (rows.empty()) throw std::invalid_argument("orientation CSV: no group rows");
+	return rows;
+}
+
 std::vector<MaterialEntry> parseMaterials(
 	const json& j, const fs::path& configDir)
 {
@@ -220,7 +267,42 @@ std::vector<MaterialEntry> parseMaterials(
 		e.name        = it.key();
 		e.typeName    = it.value().at("type").get<std::string>();
 		e.model       = buildMaterial(it.value(), configDir);
-		e.orientation = buildOrientation(it.value());
+		if (it.value().contains("groups")) {
+			const auto& groups = it.value().at("groups");
+			if (!groups.is_array() || groups.empty())
+				throw std::invalid_argument("material.groups must be a non-empty array");
+			e.groups.emplace();
+			for (const auto& item : groups) {
+				if (!item.is_string()) throw std::invalid_argument("material.groups entries must be strings");
+				const auto name = item.get<std::string>();
+				const auto star = name.find('*');
+				if (name.empty() || (star != std::string::npos && star != name.size() - 1))
+					throw std::invalid_argument("material.groups: only exact names or a trailing '*' are supported");
+				e.groups->push_back(name);
+			}
+		}
+		const auto& material = it.value();
+		if (material.contains("orientation")
+			&& material.at("orientation").value("type", "") == "euler_bunge") {
+			const auto& orientation = material.at("orientation");
+			if (orientation.contains("angles") == orientation.contains("file"))
+				throw std::invalid_argument("euler_bunge requires exactly one of angles or file");
+			if (orientation.contains("angles")) {
+				const auto& angles = orientation.at("angles");
+				if (!angles.is_array() || angles.size() != 3)
+					throw std::invalid_argument("orientation.angles must have three numbers");
+				for (const auto& angle : angles)
+					if (!angle.is_number()) throw std::invalid_argument("orientation.angles must be numeric");
+				e.eulerOrientation = eulerBungeOrientation(
+					angles[0].get<double>(), angles[1].get<double>(), angles[2].get<double>());
+			} else {
+				if (!orientation.at("file").is_string())
+					throw std::invalid_argument("orientation.file must be a path string");
+				e.grainOrientations = readBungeCsv(configDir / orientation.at("file").get<std::string>());
+			}
+		} else {
+			e.orientation = buildOrientation(material);
+		}
 		out.push_back(std::move(e));
 	}
 	return out;
@@ -296,6 +378,20 @@ ProbesConfig parseProbes(const json& j, const fs::path& configDir)
 // ---------------------------------------------------------------------------
 // Public entry point: parse the JSON file as a whole.
 // ---------------------------------------------------------------------------
+Matrix3d eulerBungeOrientation(double phi1, double Phi, double phi2)
+{
+	if (!std::isfinite(phi1) || !std::isfinite(Phi) || !std::isfinite(phi2))
+		throw std::invalid_argument("orientation.angles must be finite");
+	const double c1 = std::cos(phi1), s1 = std::sin(phi1);
+	const double c2 = std::cos(phi2), s2 = std::sin(phi2);
+	const double C = std::cos(Phi), S = std::sin(Phi);
+	Matrix3d g;
+	g << c1*c2-s1*s2*C, s1*c2+c1*s2*C, s2*S,
+		-c1*s2-s1*c2*C, -s1*s2+c1*c2*C, c2*S,
+		s1*S, -c1*S, C;
+	return g.transpose();
+}
+
 RunConfig loadRunConfig(const fs::path& configPath)
 {
 	RunConfig cfg;

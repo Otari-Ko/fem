@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -72,6 +73,11 @@ struct MeshConfig {
 
 // One entry from the "materials" map, after type-discrimination dispatch.
 struct MaterialEntry {
+	// Absent groups preserves legacy binding; present groups contains exact
+	// names or trailing-star prefixes. Euler data is bound after mesh load.
+	std::optional<std::vector<std::string>> groups;
+	std::optional<Matrix3d> eulerOrientation;
+	std::map<std::string, Matrix3d> grainOrientations;
 	// Map key from the JSON. Doubles as the gmsh volume PhysicalGroup name
 	// the material binds to (see apps/fem_run.cpp / CLAUDE.md for the
 	// "name match is the binding" convention).
@@ -183,3 +189,6 @@ struct RunConfig {
 //
 // The returned RunConfig is move-only.
 RunConfig loadRunConfig(const std::filesystem::path& configPath);
+
+// Finite Bunge z-x-z angles [rad] -> crystal axes as global columns Q = g^T.
+Matrix3d eulerBungeOrientation(double phi1, double Phi, double phi2);

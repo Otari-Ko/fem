@@ -2,17 +2,22 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <cmath>
+#include <numbers>
 #include <map>
 #include <memory>
 #include <stdexcept>
 
 #include "io/gmsh_reader.h"
+#include "io/json/config.h"
 #include "material/neo_hookean.h"
+#include <Eigen/Geometry>
 
 int main(int argc, char** argv)
 {
 	try {
-		if (argc != 2) throw std::invalid_argument("expected source root");
+		if (argc != 3) throw std::invalid_argument("expected source root and scratch JSON");
 		const auto path = std::filesystem::path(argv[1]) / "tests/fixtures/two_blocks_2d.msh";
 		auto material = std::make_shared<NeoHookean>(1.0, 2.0);
 		std::map<std::string, std::shared_ptr<MaterialModel>> materials{
@@ -33,6 +38,44 @@ int main(int argc, char** argv)
 			(void)readGmshVolumeGroupNames(cube.string(), ProblemType::PlaneStrain);
 			ok = false;
 		} catch (const std::invalid_argument&) {}
+		const Matrix3d Q = eulerBungeOrientation(0.4, 0.7, 1.2);
+		ok &= (Q.transpose()*Q - Matrix3d::Identity()).norm() < 1e-12;
+		ok &= std::abs(Q.determinant() - 1.0) < 1e-12;
+		ok &= (eulerBungeOrientation(0,0,0) - Matrix3d::Identity()).norm() == 0;
+		ok &= (eulerBungeOrientation(0,std::numbers::pi/2,0)
+			- Eigen::AngleAxisd(std::numbers::pi/2,Vector3d::UnitX()).toRotationMatrix()).norm() < 1e-12;
+		const Matrix3d g = Q.transpose();
+		ok &= (eulerBungeOrientation(std::atan2(g(2,0),-g(2,1)),
+			std::acos(g(2,2)), std::atan2(g(0,2),g(1,2))) - Q).norm() < 1e-12;
+		const std::filesystem::path scratch(argv[2]);
+		const auto csv = scratch.parent_path() / "grain_orientation_test.csv";
+		nlohmann::json doc;
+		std::ifstream example(std::filesystem::path(argv[1]) / "examples/crystal_plasticity_single/shear.json");
+		example >> doc;
+		auto load = [&](const nlohmann::json& value) {
+			{ std::ofstream output(scratch); output << value; }
+			return loadRunConfig(scratch);
+		};
+		doc["materials"]["body"]["groups"] = {"grain_*", "left"};
+		doc["materials"]["body"]["orientation"] = {{"type","euler_bunge"},{"angles",{0.4,0.7,1.2}}};
+		auto cfg = load(doc);
+		ok &= cfg.materials[0].groups->size() == 2;
+		ok &= ((*cfg.materials[0].eulerOrientation) - Q).norm() < 1e-12;
+		doc["materials"]["body"]["orientation"] = {{"type","euler_bunge"},{"file",csv.filename().string()}};
+		{ std::ofstream output(csv); output << "group,phi1,Phi,phi2\r\nleft,0.4,0.7,1.2\r\nright,0,0,0\r\n"; }
+		cfg = load(doc);
+		ok &= cfg.materials[0].grainOrientations.size() == 2;
+		ok &= (cfg.materials[0].grainOrientations.at("left") - Q).norm() < 1e-12;
+		for (const auto* invalid : {
+			"bad header\n", "group,phi1,Phi,phi2\n", "group,phi1,Phi,phi2\n,0,0,0\n",
+			"group,phi1,Phi,phi2\na,0,0,0\na,1,0,0\n",
+			"group,phi1,Phi,phi2\na,0,0\n", "group,phi1,Phi,phi2\na,0,0,0,1\n",
+			"group,phi1,Phi,phi2\na,nan,0,0\n", "group,phi1,Phi,phi2\na,1x,0,0\n"}) {
+			{ std::ofstream output(csv); output << invalid; }
+			try { (void)load(doc); ok = false; } catch (const std::invalid_argument&) {}
+		}
+		std::filesystem::remove(csv);
+		std::filesystem::remove(scratch);
 		std::printf("%s\n", ok ? "PASS" : "FAIL");
 		return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 	} catch (const std::exception& error) {
