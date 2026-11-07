@@ -75,16 +75,12 @@ struct MeshConfig {
 
 // One entry from the "materials" map, after type-discrimination dispatch.
 struct MaterialEntry {
-	// Absent groups preserves legacy binding; present groups contains exact
-	// names or trailing-star prefixes. Euler data is bound after mesh load.
-	std::optional<std::vector<std::string>> groups;
-	std::optional<Matrix3d> eulerOrientation;
-	std::map<std::string, Matrix3d> grainOrientations;
-	// Map key from the JSON; the exact group name when strict binding is
-	// active and this entry has no explicit groups.
+	// Map key from the JSON. Doubles as the gmsh volume PhysicalGroup name
+	// the material binds to (see apps/fem_run.cpp / CLAUDE.md for the
+	// "name match is the binding" convention), unless "groups" is given.
 	std::string name;
 
-	// Type tag verbatim ("neo_hookean", "mct", "crystal_plasticity"). Kept
+	// Type tag verbatim from the JSON ("neo_hookean", "mct", ...). Kept
 	// for echo and for the v1 single-material echo line.
 	std::string typeName;
 
@@ -93,10 +89,21 @@ struct MaterialEntry {
 	// Element::setMaterial.
 	std::shared_ptr<MaterialModel> model;
 
-	// Analytical field (cylindrical); Euler data is stored above. Bound via
-	// Element::setOrientation after mesh load. With neither form the region
-	// runs in the global frame.
+	// Optional material-axis orientation field for this region, built from
+	// the entry's "orientation" object (e.g. cylindrical anisotropy). Null
+	// when the JSON entry has no "orientation" key — the region then runs
+	// in the global frame. Bound to the region's elements via
+	// Element::setOrientation after the mesh is built.
 	std::shared_ptr<const MaterialOrientation> orientation;
+
+	// Optional "groups": exact group names or trailing-star prefixes.
+	// Absent keeps the legacy name-match binding (see apps/fem_run.cpp).
+	std::optional<std::vector<std::string>> groups;
+
+	// "euler_bunge" orientation, used instead of `orientation`: one frame Q
+	// for the whole entry ("angles"), or one per group name ("file").
+	std::optional<Matrix3d> eulerOrientation;
+	std::map<std::string, Matrix3d> grainOrientations;
 };
 
 // Time-stepping section + its derived nSteps.

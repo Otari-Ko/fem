@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include "io/output_fields_standard.h"
@@ -57,39 +59,42 @@ std::shared_ptr<MaterialModel> buildMaterial(
 			throw std::invalid_argument("crystal_plasticity.params must be an object");
 		}
 		const auto& p = j.at("params");
-		constexpr auto volumeField = "preserve_plastic_volume";
-		constexpr auto geometryField = "use_elastic_slip_geometry";
-		const auto readFlag = [&p](const char* name) {
-			const auto option = p.find(name);
-			if (option == p.end()) return false;
-			if (!option->is_boolean()) {
-				throw std::invalid_argument(std::string("crystal_plasticity.params: '") + name + "' must be a boolean");
-			}
-			return option->get<bool>();
-		};
-		const bool preserveVolume = readFlag(volumeField);
-		const bool elasticGeometry = readFlag(geometryField);
-		const std::array<const char*, 9> fields{
-			"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"};
-		for (const auto* name : fields) {
+		const auto number = [&p](const char* name) {
 			if (!p.contains(name)) {
-				throw std::invalid_argument(std::string("crystal_plasticity.params: missing field '") + name + "'");
+				throw std::invalid_argument(std::format(
+					"crystal_plasticity.params: missing field '{}'", name));
 			}
 			if (!p.at(name).is_number()) {
-				throw std::invalid_argument(std::string("crystal_plasticity.params: '") + name + "' must be a number");
+				throw std::invalid_argument(std::format(
+					"crystal_plasticity.params: '{}' must be a number", name));
+			}
+			return p.at(name).get<double>();
+		};
+		const auto flag = [&p](const char* name) {
+			if (!p.contains(name)) return false;
+			if (!p.at(name).is_boolean()) {
+				throw std::invalid_argument(std::format(
+					"crystal_plasticity.params: '{}' must be a boolean", name));
+			}
+			return p.at(name).get<bool>();
+		};
+		// Braced initialisation evaluates left to right: errors name the first bad field.
+		const CrystalPlasticityParams params{
+			number("c11"), number("c12"), number("c44"),
+			number("eta"), number("p"),
+			number("h0"), number("tau0"), number("taus"),
+			number("q"),
+			flag("preserve_plastic_volume"), flag("use_elastic_slip_geometry")};
+		constexpr std::array<std::string_view, 11> known{
+			"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q",
+			"preserve_plastic_volume", "use_elastic_slip_geometry"};
+		for (const auto& [key, value] : p.items()) {
+			if (std::find(known.begin(), known.end(), key) == known.end()) {
+				throw std::invalid_argument(std::format(
+					"crystal_plasticity.params: unknown field '{}'", key));
 			}
 		}
-		for (auto it = p.begin(); it != p.end(); ++it) {
-			if (it.key() != volumeField && it.key() != geometryField
-				&& std::find(fields.begin(), fields.end(), it.key()) == fields.end()) {
-				throw std::invalid_argument("crystal_plasticity.params: unknown field '" + it.key() + "'");
-			}
-		}
-		return std::make_shared<CrystalPlasticity>(CrystalPlasticityParams{
-			p.at("c11").get<double>(), p.at("c12").get<double>(), p.at("c44").get<double>(),
-			p.at("eta").get<double>(), p.at("p").get<double>(), p.at("h0").get<double>(),
-			p.at("tau0").get<double>(), p.at("taus").get<double>(), p.at("q").get<double>(),
-			preserveVolume, elasticGeometry});
+		return std::make_shared<CrystalPlasticity>(params);
 	}
 
 	if (type == "mct") {
@@ -215,49 +220,41 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 	return cfg;
 }
 
-// Read unquoted group,phi1,Phi,phi2 rows; angles are finite radians.
-// Duplicate groups, malformed rows and missing files are configuration errors.
+// Read a group,phi1,Phi,phi2 CSV (Bunge angles in radians) into group → Q.
+// Malformed rows, duplicate groups and missing files are config errors.
 std::map<std::string, Matrix3d> readBungeCsv(const fs::path& path)
 {
 	std::ifstream input(path);
-	if (!input) throw std::invalid_argument("orientation.file: cannot open " + path.string());
+	if (!input) {
+		throw std::invalid_argument("orientation.file: cannot open " + path.string());
+	}
 	std::string line;
 	std::getline(input, line);
-	if (!line.empty() && line.back() == '\r') line.pop_back();
-	if (line != "group,phi1,Phi,phi2")
-		throw std::invalid_argument("orientation CSV: expected group,phi1,Phi,phi2 header");
-	std::map<std::string, Matrix3d> rows;
-	int lineNumber = 1;
-	while (std::getline(input, line)) {
-		++lineNumber;
-		if (!line.empty() && line.back() == '\r') line.pop_back();
-		if (line.empty()) continue;
-		std::istringstream row(line);
-		std::array<std::string, 4> fields;
-		for (auto& field : fields) {
-			if (!std::getline(row, field, ','))
-				throw std::invalid_argument("orientation CSV: missing column at line " + std::to_string(lineNumber));
-			const auto first = field.find_first_not_of(" \t");
-			field = first == std::string::npos ? "" : field.substr(first, field.find_last_not_of(" \t") - first + 1);
-		}
-		std::string extra;
-		if (std::getline(row, extra, ',') || line.ends_with(',') || fields[0].empty())
-			throw std::invalid_argument("orientation CSV: invalid group or column count at line " + std::to_string(lineNumber));
-		std::array<double, 3> angles;
-		for (int i = 0; i < 3; ++i) {
-			try {
-				std::size_t used;
-				angles[i] = std::stod(fields[i + 1], &used);
-				if (used != fields[i + 1].size() || !std::isfinite(angles[i])) throw std::invalid_argument("angle");
-			} catch (const std::exception&) {
-				throw std::invalid_argument("orientation CSV: invalid angle at line " + std::to_string(lineNumber));
-			}
-		}
-		const Matrix3d Q = eulerBungeOrientation(angles[0], angles[1], angles[2]);
-		if (!rows.emplace(fields[0], Q).second)
-			throw std::invalid_argument("orientation CSV: duplicate group '" + fields[0] + "'");
+	if (line.ends_with('\r')) line.pop_back();
+	if (line != "group,phi1,Phi,phi2") {
+		throw std::invalid_argument(std::format(
+			"{}: expected header group,phi1,Phi,phi2", path.string()));
 	}
-	if (rows.empty()) throw std::invalid_argument("orientation CSV: no group rows");
+	std::map<std::string, Matrix3d> rows;
+	for (int lineNumber = 2; std::getline(input, line); ++lineNumber) {
+		if (line.ends_with('\r')) line.pop_back();
+		if (line.empty()) continue;
+		std::replace(line.begin(), line.end(), ',', ' ');
+		std::istringstream row(line);
+		std::string group, extra;
+		double phi1, Phi, phi2;
+		if (!(row >> group >> phi1 >> Phi >> phi2) || (row >> extra)) {
+			throw std::invalid_argument(std::format(
+				"{}:{}: expected group,phi1,Phi,phi2", path.string(), lineNumber));
+		}
+		if (!rows.emplace(group, eulerBungeOrientation(phi1, Phi, phi2)).second) {
+			throw std::invalid_argument(std::format(
+				"{}: duplicate group '{}'", path.string(), group));
+		}
+	}
+	if (rows.empty()) {
+		throw std::invalid_argument(path.string() + ": no group rows");
+	}
 	return rows;
 }
 
@@ -270,7 +267,11 @@ std::vector<MaterialEntry> parseMaterials(
 			"the gmsh volume PhysicalGroup names");
 	}
 
-	// Binding is validated in fem_run, where mesh group names are available.
+	// Cardinality is NOT validated here — the parser only constructs
+	// MaterialEntries. The actual binding policy (1 material → apply to
+	// all regardless of names; ≥2 materials → name match against gmsh
+	// volume groups; "groups" rules) is enforced by the caller (fem_run)
+	// where it has access to mesh metadata.
 	std::vector<MaterialEntry> out;
 	out.reserve(j.size());
 	for (auto it = j.begin(); it != j.end(); ++it) {
@@ -288,7 +289,8 @@ std::vector<MaterialEntry> parseMaterials(
 				const auto name = item.get<std::string>();
 				const auto star = name.find('*');
 				if (name.empty() || (star != std::string::npos && star != name.size() - 1))
-					throw std::invalid_argument("material.groups: only exact names or a trailing '*' are supported");
+					throw std::invalid_argument(
+						"material.groups: only exact names or a trailing '*' are supported");
 				e.groups->push_back(name);
 			}
 		}
@@ -309,7 +311,8 @@ std::vector<MaterialEntry> parseMaterials(
 			} else {
 				if (!orientation.at("file").is_string())
 					throw std::invalid_argument("orientation.file must be a path string");
-				e.grainOrientations = readBungeCsv(configDir / orientation.at("file").get<std::string>());
+				e.grainOrientations = readBungeCsv(
+					configDir / orientation.at("file").get<std::string>());
 			}
 		} else {
 			e.orientation = buildOrientation(material);
@@ -395,23 +398,25 @@ ProbesConfig parseProbes(const json& j, const fs::path& configDir)
 
 } // namespace
 
-// ---------------------------------------------------------------------------
-// Public entry point: parse the JSON file as a whole.
-// ---------------------------------------------------------------------------
+// Bunge z-x-z: g maps sample to crystal components; Q = g^T (see config.h).
 Matrix3d eulerBungeOrientation(double phi1, double Phi, double phi2)
 {
-	if (!std::isfinite(phi1) || !std::isfinite(Phi) || !std::isfinite(phi2))
+	if (!std::isfinite(phi1) || !std::isfinite(Phi) || !std::isfinite(phi2)) {
 		throw std::invalid_argument("orientation.angles must be finite");
+	}
 	const double c1 = std::cos(phi1), s1 = std::sin(phi1);
 	const double c2 = std::cos(phi2), s2 = std::sin(phi2);
 	const double C = std::cos(Phi), S = std::sin(Phi);
 	Matrix3d g;
-	g << c1*c2-s1*s2*C, s1*c2+c1*s2*C, s2*S,
-		-c1*s2-s1*c2*C, -s1*s2+c1*c2*C, c2*S,
-		s1*S, -c1*S, C;
+	g <<  c1*c2 - s1*s2*C,   s1*c2 + c1*s2*C,  s2*S,
+	     -c1*s2 - s1*c2*C,  -s1*s2 + c1*c2*C,  c2*S,
+	      s1*S,             -c1*S,             C;
 	return g.transpose();
 }
 
+// ---------------------------------------------------------------------------
+// Public entry point: parse the JSON file as a whole.
+// ---------------------------------------------------------------------------
 RunConfig loadRunConfig(const fs::path& configPath)
 {
 	RunConfig cfg;
