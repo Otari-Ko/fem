@@ -1,8 +1,10 @@
 // Exercise public config loading, parameter propagation and diagnostics.
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -48,26 +50,37 @@ int main(int argc, char** argv)
 			{"c11", params.c11}, {"c12", params.c12}, {"c44", params.c44},
 			{"eta", params.eta}, {"p", params.p}, {"h0", params.h0},
 			{"tau0", params.tau0}, {"taus", params.taus}, {"q", params.q}};
-		auto cfg = load(varied);
-		auto* model = dynamic_cast<CrystalPlasticity*>(cfg.materials.front().model.get());
-		if (!model) throw std::runtime_error("wrong model type");
-		CrystalPlasticity expected(params);
-		auto actualState = model->createState();
-		auto expectedState = expected.createState();
-		for (int i = 1; i <= 100; ++i) {
-			Matrix3d F = Matrix3d::Identity();
-			F(0, 1) = 0.001 * i;
-			F(0, 0) += 0.0005 * i;
-			F(2, 2) -= 0.0002 * i;
-			const Matrix3d stress = model->computeStressPk2nd(F, *actualState, 1e-3);
-			const Matrix3d reference = expected.computeStressPk2nd(F, *expectedState, 1e-3);
-			ok &= (stress - reference).norm() == 0.0;
+		for (const auto preserve : std::array{std::optional<bool>{},
+			std::optional{false}, std::optional{true}}) {
+			if (preserve) varied["materials"]["body"]["params"]["preserve_plastic_volume"] = *preserve;
+			auto cfg = load(varied);
+			auto* model = dynamic_cast<CrystalPlasticity*>(cfg.materials.front().model.get());
+			if (!model) throw std::runtime_error("wrong model type");
+			auto expectedParams = params;
+			expectedParams.preservePlasticVolume = preserve.value_or(false);
+			CrystalPlasticity expected(expectedParams);
+			auto actualState = model->createState();
+			auto expectedState = expected.createState();
+			for (int i = 1; i <= 100; ++i) {
+				Matrix3d F = Matrix3d::Identity();
+				F(0, 1) = 0.001 * i;
+				F(0, 0) += 0.0005 * i;
+				F(2, 2) -= 0.0002 * i;
+				const Matrix3d stress = model->computeStressPk2nd(F, *actualState, 1e-3);
+				const Matrix3d reference = expected.computeStressPk2nd(F, *expectedState, 1e-3);
+				ok &= (stress - reference).norm() == 0.0;
+			}
+			const auto& actual = static_cast<const CrystalPlasticityState&>(*actualState);
+			const auto& reference = static_cast<const CrystalPlasticityState&>(*expectedState);
+			ok &= (actual.Fp - reference.Fp).norm() == 0.0
+				&& actual.g == reference.g && actual.A == reference.A && actual.A > 0.0;
 		}
-		const auto& actual = static_cast<const CrystalPlasticityState&>(*actualState);
-		const auto& reference = static_cast<const CrystalPlasticityState&>(*expectedState);
-		ok &= (actual.Fp - reference.Fp).norm() == 0.0
-			&& actual.g == reference.g && actual.A == reference.A && actual.A > 0.0;
-		std::printf("  [all nine parameters propagated] %s\n", ok ? "PASS" : "FAIL");
+		std::printf("  [numeric parameters and preserve_plastic_volume propagated] %s\n", ok ? "PASS" : "FAIL");
+		auto wrongVolume = doc;
+		for (const auto& invalid : {nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr)}) {
+			wrongVolume["materials"]["body"]["params"]["preserve_plastic_volume"] = invalid;
+			ok &= expectInvalid(wrongVolume, "preserve_plastic_volume");
+		}
 		for (const auto* field : {"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"}) {
 			auto missing = doc;
 			missing["materials"]["body"]["params"].erase(field);

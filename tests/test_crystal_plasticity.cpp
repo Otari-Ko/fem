@@ -126,16 +126,24 @@ bool checkReference(CrystalPlasticity& material, const std::filesystem::path& pa
 	return ok;
 }
 
-// Advance unit-rate simple shear to a specified final time in crystal axes.
-CrystalPlasticityState integrateShear(CrystalPlasticity& material, double dt, int steps)
+// Advance unit-rate simple shear in crystal axes, optionally tracking peak volume error.
+CrystalPlasticityState integrateShear(
+	CrystalPlasticity& material, double dt, int steps, double* maxVolumeError = nullptr)
 {
 	auto state = material.createState();
+	const auto& st = static_cast<const CrystalPlasticityState&>(*state);
+	if (maxVolumeError) *maxVolumeError = 0.0;
 	for (int i = 1; i <= steps; ++i) {
 		Matrix3d F = Matrix3d::Identity();
 		F(0, 1) = i * dt;
 		material.computeStressPk2nd(F, *state, dt);
+		if (maxVolumeError) {
+			const double error = std::abs(st.Fp.determinant() - 1.0);
+			if (!std::isfinite(error)) throw std::runtime_error("non-finite det(Fp) during shear");
+			*maxVolumeError = std::max(*maxVolumeError, error);
+		}
 	}
-	return static_cast<const CrystalPlasticityState&>(*state);
+	return st;
 }
 
 // Both shear signs below yield must match an independent cubic elastic law.
@@ -216,6 +224,45 @@ bool checkVolume(CrystalPlasticity& material, const CrystalPlasticityState& coar
 	return coarseError < 1e-3 && fineError < 1e-3 && fineError < coarseError;
 }
 
+// Check normalized plastic shear, elastic unloading and atomic rejection.
+bool checkPreservedVolume()
+{
+	auto params = kParams;
+	params.preservePlasticVolume = true;
+	CrystalPlasticity material(params);
+	double coarseError, fineError;
+	const auto coarse = integrateShear(material, 1e-3, 200, &coarseError);
+	const auto fine = integrateShear(material, 5e-4, 400, &fineError);
+	std::printf("  [preserved volume] peak |det Fp-1|: dt=1e-3 %.3e, dt=5e-4 %.3e\n",
+		coarseError, fineError);
+	bool ok = coarseError < 1e-12 && fineError < 1e-12
+		&& coarse.A > 0.0 && fine.A > 0.0
+		&& !coarse.Fp.isIdentity(1e-3) && !fine.Fp.isIdentity(1e-3);
+	ok &= checkElastic(material);
+	ok &= checkReadOnly(material, coarse);
+	ok &= checkObjectivity(material, coarse);
+
+	auto state = coarse;
+	std::array<unsigned char, sizeof(state)> before;
+	std::memcpy(before.data(), &state, before.size());
+	const Matrix3d unloadedF = coarse.Fp;
+	material.computeStressPk2nd(unloadedF, state, 1e-3);
+	const bool unloaded = std::memcmp(before.data(), &state, before.size()) == 0;
+
+	Matrix3d F = Matrix3d::Identity();
+	F(0, 1) = 0.3;
+	bool rejected = false;
+	try {
+		material.computeStressPk2nd(F, state, std::numeric_limits<double>::max());
+	} catch (const std::domain_error& error) {
+		rejected = std::string(error.what()).find("det(Fp)") != std::string::npos
+			&& std::memcmp(before.data(), &state, before.size()) == 0;
+	}
+	std::printf("  [elastic unloading] %s; [invalid trial unchanged] %s\n",
+		unloaded ? "PASS" : "FAIL", rejected ? "PASS" : "FAIL");
+	return ok && unloaded && rejected;
+}
+
 // Reject a zero viscosity, a zero hardening denominator and a non-finite ratio.
 bool checkParameters()
 {
@@ -239,7 +286,7 @@ bool checkParameters()
 
 } // namespace
 
-// Run all seven material checks and constructor validation; argv[1] is the
+// Run the material checks and constructor validation; argv[1] is the
 // fixture directory, supplied by CTest independently of the working directory.
 int main(int argc, char** argv)
 {
@@ -256,6 +303,7 @@ int main(int argc, char** argv)
 		ok &= checkReadOnly(material, seed);
 		ok &= checkObjectivity(material, seed);
 		ok &= checkVolume(material, seed);
+		ok &= checkPreservedVolume();
 		ok &= checkParameters();
 		std::printf("%s\n", ok ? "PASS" : "FAIL");
 		return ok ? EXIT_SUCCESS : EXIT_FAILURE;

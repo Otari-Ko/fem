@@ -57,6 +57,11 @@ std::shared_ptr<MaterialModel> buildMaterial(
 			throw std::invalid_argument("crystal_plasticity.params must be an object");
 		}
 		const auto& p = j.at("params");
+		constexpr auto volumeField = "preserve_plastic_volume";
+		const auto volumeOption = p.find(volumeField);
+		if (volumeOption != p.end() && !volumeOption->is_boolean()) {
+			throw std::invalid_argument("crystal_plasticity.params: 'preserve_plastic_volume' must be a boolean");
+		}
 		const std::array<const char*, 9> fields{
 			"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"};
 		for (const auto* name : fields) {
@@ -68,14 +73,16 @@ std::shared_ptr<MaterialModel> buildMaterial(
 			}
 		}
 		for (auto it = p.begin(); it != p.end(); ++it) {
-			if (std::find(fields.begin(), fields.end(), it.key()) == fields.end()) {
+			if (it.key() != volumeField
+				&& std::find(fields.begin(), fields.end(), it.key()) == fields.end()) {
 				throw std::invalid_argument("crystal_plasticity.params: unknown field '" + it.key() + "'");
 			}
 		}
 		return std::make_shared<CrystalPlasticity>(CrystalPlasticityParams{
 			p.at("c11").get<double>(), p.at("c12").get<double>(), p.at("c44").get<double>(),
 			p.at("eta").get<double>(), p.at("p").get<double>(), p.at("h0").get<double>(),
-			p.at("tau0").get<double>(), p.at("taus").get<double>(), p.at("q").get<double>()});
+			p.at("tau0").get<double>(), p.at("taus").get<double>(), p.at("q").get<double>(),
+			volumeOption != p.end() && volumeOption->get<bool>()});
 	}
 
 	if (type == "mct") {

@@ -122,6 +122,7 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 	const auto& dyads = slipDyads();
 	std::array<double, 2 * kNumSlipSystems> lambda;
 	Matrix3d Lp = Matrix3d::Zero();
+	double A = st.A;
 	for (int direction = 0; direction < 2; ++direction) {
 		const double sign = direction == 0 ? 1.0 : -1.0;
 		for (int a = 0; a < kNumSlipSystems; ++a) {
@@ -133,11 +134,25 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 			const double phi = std::max(0.0, resolved - st.g[alpha]);
 			lambda[alpha] = (std::pow(phi / st.g[alpha] + 1.0, params_.p) - 1.0) / params_.eta;
 			Lp += (sign * lambda[alpha]) * dyads[a];
-			st.A += dt * lambda[alpha];
+			A += dt * lambda[alpha];
 		}
 	}
-	// shortcut: explicit Euler drifts det(Fp); volume correction belongs to a later model option.
-	st.Fp += (dt * Lp * st.Fp).eval();
+	// shortcut: the default Euler step drifts det(Fp), as in the Fortran law.
+	Matrix3d Fp = st.Fp;
+	Fp += (dt * Lp * st.Fp).eval();
+	if (params_.preservePlasticVolume && Fp != st.Fp) {
+		const double detFp = Fp.determinant();
+		if (!std::isfinite(detFp) || detFp <= 0.0) {
+			throw std::domain_error(
+				"CrystalPlasticity: preserve_plastic_volume requires a finite positive trial det(Fp)");
+		}
+		Fp = unimodular(Fp);
+		if (!Fp.allFinite()) {
+			throw std::domain_error("CrystalPlasticity: preserve_plastic_volume produced non-finite Fp");
+		}
+	}
+	st.Fp = Fp;
+	st.A = A;
 	const double sech = 1.0 / std::cosh(params_.h0 * st.A / (params_.taus - params_.tau0));
 	const double h = params_.h0 * sech * sech;
 	for (int alpha = 0; alpha < static_cast<int>(lambda.size()); ++alpha) {
