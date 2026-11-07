@@ -1,0 +1,49 @@
+{
+  "mesh": {
+    "path": "../../build/polycrystal_3d/grains.msh",
+    "problem_type": "three_dimensional",
+    "density": 27.0,
+    "default_integration": {"rule": "full"}
+  },
+  "materials": {
+    "body": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_*"],
+      "orientation": {"type": "euler_bunge", "file": "../../build/polycrystal_3d/grains_grains.csv"},
+      "params": {
+        "c11": 107300.0, "c12": 60900.0, "c44": 28300.0,
+        "eta": 5.0, "p": 2.0,
+        "h0": 534.0, "tau0": 60.0, "taus": 108.0, "q": 1.4
+      }
+    }
+  },
+  "boundary_conditions": {
+    "amplitudes": {
+      "shear": {
+        "type": "user",
+        "params": {"p_min": 1.0, "p_max": 1.0, "T": 0.1, "t_ramp": 0.1}
+      }
+    },
+    "boundary": [
+      {"kind": "dirichlet", "group": "ymin", "fix": ["x", "y", "z"], "value": 0.0},
+      {"kind": "dirichlet", "group": "ymax", "fix": ["y", "z"], "value": 0.0},
+      {"kind": "dirichlet", "group": "ymax", "fix": ["x"], "value": 0.025, "amplitude": "shear"}
+    ]
+  },
+  "time": {"dt": 0.0002, "t_end": 0.1, "damping": 150.0},
+  "output": {
+    "directory": "../../build/polycrystal_3d/results",
+    "stem": "shear",
+    "every_n_steps": 100,
+    "fields": ["region_id", "mean_odqvist", "von_mises"]
+  },
+  "probes": {
+    "csv": "../../build/polycrystal_3d/results/reaction.csv",
+    "every_n_steps": 5,
+    "fields": [
+      {"type": "displacement", "name": "u_top_x", "node_set": "ymax", "component": 0},
+      {"type": "reaction", "name": "F_top_x", "node_set": "ymax", "component": 0},
+      {"type": "reaction", "name": "F_bottom_x", "node_set": "ymin", "component": 0}
+    ]
+  }
+}
