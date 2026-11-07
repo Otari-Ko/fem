@@ -279,10 +279,11 @@ int main(int argc, char** argv)
 		TimeStepping ts;
 		ts.dt   = cfg.time.dt;
 		ts.tEnd = cfg.time.tEnd;
+		ts.damping = cfg.time.damping;
 
 		std::cout << std::format(
-			"[fem_run] solver:    explicit-CD  dt={:.3e}  t_end={:.3f}  steps={}\n",
-			cfg.time.dt, cfg.time.tEnd, cfg.time.nSteps);
+			"[fem_run] solver:    explicit-CD  dt={:.3e}  t_end={:.3f}  steps={}  damping={:.3e}\n",
+			cfg.time.dt, cfg.time.tEnd, cfg.time.nSteps, ts.damping);
 		std::cout << std::format(
 			"[fem_run] output:    {}/{}_*.vtu  every {} steps  fields={}\n",
 			cfg.output.directory.string(),

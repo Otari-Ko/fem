@@ -62,8 +62,8 @@ void ExplicitCDSolver::run()
 		uPrescribedPrev_[i] = u(bcs_.prescribedDisp[i].dof);
 	}
 
-	// Initial acceleration: a_0 = M^{-1} (f_ext(0) - f_int(u_0)). For u_0 = 0
-	// and a hyperelastic material, f_int(0) = 0; if the load amplitude has
+	// Initial acceleration: a_0 = M^{-1} (f_ext(0) - f_int(u_0)) - damping v_0.
+	// For u_0 = 0 and a hyperelastic material, f_int(0) = 0; if the load amplitude has
 	// nonzero value at t=0 (e.g. a step-input pressure) f_ext(0) drives the
 	// initial acceleration directly.
 	//
@@ -76,6 +76,10 @@ void ExplicitCDSolver::run()
 	for (int64_t i = 0; i < a.size(); ++i) {
 		a(i) = (fExt(i) - fInt(i)) / mDiag_(i);
 	}
+	const double damping = ts_.damping;
+	if (damping != 0.0) {
+		a -= damping * v;
+	}
 	applyKinematicBCs();
 
 	// Observer fan-out for the initial state. Built once and reused — fInt /
@@ -86,6 +90,7 @@ void ExplicitCDSolver::run()
 
 	double t = 0.0;
 	const int nSteps = static_cast<int>(std::ceil(ts_.tEnd / ts_.dt));
+	const double dampingFactor = 1.0 + 0.5 * ts_.dt * damping;
 
 	for (int step = 1; step <= nSteps; ++step) {
 		double dt = ts_.dt;
@@ -98,18 +103,24 @@ void ExplicitCDSolver::run()
 
 		VectorXd aPrev = a;
 
-		// a_{n+1} = M^{-1} ( f_ext(t_{n+1}) - f_int(u_{n+1}) ). Both forces
-		// are recomputed on the deformed configuration each step so follower
-		// pressure naturally tracks the current outward normal.
+		// Store b = M^{-1} (f_ext - f_int) in a until damping is applied.
+		// Both forces are recomputed on the deformed configuration each step
+		// so follower pressure naturally tracks the current outward normal.
 		assembler_.assembleInternalForce(mesh_, ts_.dt, fInt);
 		assembler_.assembleExternalForce(mesh_, t + dt, bcs_.pressureLoads, fExt);
 		for (int64_t i = 0; i < a.size(); ++i) {
 			a(i) = (fExt(i) - fInt(i)) / mDiag_(i);
 		}
 
-		// Corrector: v_{n+1} = v_n + 0.5 dt (a_n + a_{n+1})  (Wriggers 6.15).
+		// Wood corrector numerator (Wriggers 6.15 with a_{n+1} = b - damping v_{n+1}).
 		for (int64_t i = 0; i < v.size(); ++i) {
 			v(i) += 0.5 * dt * (aPrev(i) + a(i));
+		}
+		if (damping != 0.0) {
+			for (int64_t i = 0; i < v.size(); ++i) {
+				v(i) /= dampingFactor;
+				a(i) -= damping * v(i);
+			}
 		}
 
 		t += dt;

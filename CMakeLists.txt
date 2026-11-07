@@ -256,6 +256,10 @@ add_executable(test_reaction_probe tests/test_reaction_probe.cpp)
 target_link_libraries(test_reaction_probe PRIVATE fem_core)
 add_test(NAME test_reaction_probe COMMAND test_reaction_probe)
 
+add_executable(test_damping tests/test_damping.cpp)
+target_link_libraries(test_damping PRIVATE fem_core)
+add_test(NAME test_damping COMMAND test_damping)
+
 add_executable(test_anisotropic_orientation tests/test_anisotropic_orientation.cpp)
 target_link_libraries(test_anisotropic_orientation PRIVATE fem_core)
 add_test(NAME test_anisotropic_orientation COMMAND test_anisotropic_orientation)

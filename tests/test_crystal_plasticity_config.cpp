@@ -95,6 +95,20 @@ int main(int argc, char** argv)
 		auto zeroHardening = doc;
 		zeroHardening["materials"]["body"]["params"]["h0"] = 0.0;
 		(void)load(zeroHardening);
+
+		bool dampingOk = example.time.damping == 0.0;
+		auto withDamping = doc;
+		for (double damping : {0.0, 12.5}) {
+			withDamping["time"]["damping"] = damping;
+			dampingOk &= load(withDamping).time.damping == damping;
+		}
+		for (const auto& invalid : {nlohmann::json(-1), nlohmann::json("1"),
+			nlohmann::json(true), nlohmann::json(nullptr)}) {
+			withDamping["time"]["damping"] = invalid;
+			dampingOk &= expectInvalid(withDamping, "time.damping");
+		}
+		std::printf("  [optional time.damping] %s\n", dampingOk ? "PASS" : "FAIL");
+		ok &= dampingOk;
 		std::filesystem::remove(scratch);
 		std::printf("%s\n", ok ? "PASS" : "FAIL");
 		return ok ? EXIT_SUCCESS : EXIT_FAILURE;

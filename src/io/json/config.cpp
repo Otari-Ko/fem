@@ -316,6 +316,15 @@ TimeConfig parseTime(const json& j)
 	if (!(cfg.tEnd > 0.0)) {
 		throw std::invalid_argument("time.t_end must be positive");
 	}
+	if (auto damping = j.find("damping"); damping != j.end()) {
+		if (!damping->is_number()) {
+			throw std::invalid_argument("time.damping must be a finite non-negative number");
+		}
+		cfg.damping = damping->get<double>();
+		if (!std::isfinite(cfg.damping) || cfg.damping < 0.0) {
+			throw std::invalid_argument("time.damping must be a finite non-negative number");
+		}
+	}
 	cfg.nSteps = static_cast<int>(std::ceil(cfg.tEnd / cfg.dt));
 	return cfg;
 }

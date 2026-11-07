@@ -53,14 +53,19 @@ struct TimeStepping {
 
 	// End time of the simulation. Number of steps = ceil(tEnd / dt).
 	double tEnd;
+
+	// Mass-proportional damping coefficient [1/time], finite and non-negative.
+	double damping = 0.0;
 };
 
 // Central-difference explicit integration (Wood's variant — Wriggers
 // (6.14)-(6.15), p.210-211):
 //
 //     u_{n+1} = u_n + dt v_n + 0.5 dt^2 a_n
-//     a_{n+1} = M^{-1} (f_ext(t_{n+1}) - f_int(u_{n+1}))
+//     a_{n+1} = M^{-1} (f_ext(t_{n+1}) - f_int(u_{n+1})) - damping v_{n+1}
 //     v_{n+1} = v_n + 0.5 dt (a_n + a_{n+1})
+//
+// The diagonal mass allows the corrector to solve for velocity componentwise.
 //
 // External force f_ext is assembled by Assembler::assembleExternalForce
 // from BoundaryConditions::pressureLoads each step (Iter 3+). It is

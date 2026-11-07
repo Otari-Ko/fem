@@ -105,6 +105,9 @@ struct TimeConfig {
 	// ceil(tEnd / dt) — convenience for the echo line and the snapshot
 	// scheduler. Computed by the parser so callers don't repeat the math.
 	int    nSteps;
+
+	// Optional time.damping, finite and non-negative [1/time].
+	double damping = 0.0;
 };
 
 // Output section — VTK directory / stem / field list, with directory
