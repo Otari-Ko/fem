@@ -1,0 +1,49 @@
+{
+  "mesh": {
+    "path": "grains_32.msh",
+    "problem_type": "plane_stress",
+    "density": 0.27,
+    "default_integration": {"rule": "full"}
+  },
+  "materials": {
+    "body": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_*"],
+      "orientation": { "type": "euler_bunge", "file": "kolobenko_first7.csv" },
+      "params": {
+        "c11": 107300.0, "c12": 60900.0, "c44": 28300.0,
+        "eta": 5.0, "p": 2.0,
+        "h0": 534.0, "tau0": 60.0, "taus": 108.0, "q": 1.4
+      }
+    }
+  },
+  "boundary_conditions": {
+    "amplitudes": {
+      "shear": {
+        "type": "user",
+        "params": { "p_min": 1.0, "p_max": 1.0, "T": 1.0, "t_ramp": 1.0 }
+      }
+    },
+    "boundary": [
+      { "kind": "dirichlet", "group": "ymin", "fix": ["x", "y"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "ymax", "fix": ["y"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "ymax", "fix": ["x"], "value": 0.2, "amplitude": "shear" }
+    ]
+  },
+  "time": {"dt": 3.125e-05, "t_end": 1.0, "damping": 30.0},
+  "output": {
+    "directory": "../../build/polycrystal_shear_2d/plane_stress_32",
+    "stem": "shear",
+    "every_n_steps": 320,
+    "fields": ["mean_odqvist", "von_mises", "region_id", "cauchy_stress"]
+  },
+  "probes": {
+    "csv": "../../build/polycrystal_shear_2d/plane_stress_32/force_displacement.csv",
+    "every_n_steps": 32,
+    "fields": [
+      {"type": "displacement", "name": "u_top_x", "node_set": "ymax", "component": 0},
+      {"type": "reaction", "name": "F_top_x", "node_set": "ymax", "component": 0},
+      {"type": "reaction", "name": "F_bottom_x", "node_set": "ymin", "component": 0}
+    ]
+  }
+}
