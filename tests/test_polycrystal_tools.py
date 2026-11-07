@@ -86,7 +86,8 @@ def main():
                 ["--size", "1"], ["--size", "0", "1"], ["--size", "nan", "1"],
                 ["--size", "inf", "1"], ["--size", "1e308", "1e308"],
                 ["--size", "5e-324", "1"],
-                ["--cells", "0", "1"], ["--cells", "1"], ["--grains", "0"], ["--dim", "4"])):
+                ["--cells", "0", "1"], ["--cells", "1"], ["--grains", "0"], ["--dim", "4"],
+                ["--rotate-z90"])):
             stem = scratch / f"invalid_{i}"
             run(sys.executable, str(gen), "--dim", "2", "--size", "1", "1", "--cells", "1", "1",
                 "--grains", "1", "--seed", "17", "--out", str(stem), *invalid, cwd=scratch, success=False)

@@ -181,6 +181,13 @@ if(Python3_Interpreter_FOUND)
 	add_test(NAME test_polycrystal_tools COMMAND ${Python3_EXECUTABLE}
 		${CMAKE_SOURCE_DIR}/tests/test_polycrystal_tools.py ${CMAKE_SOURCE_DIR}
 		$<TARGET_FILE:fem_run> $<TARGET_FILE:test_generated_mesh> ${CMAKE_CURRENT_BINARY_DIR})
+
+	add_executable(test_polycrystal_3d tests/test_polycrystal_3d.cpp)
+	target_link_libraries(test_polycrystal_3d PRIVATE fem_core)
+	add_test(NAME test_polycrystal_3d COMMAND ${Python3_EXECUTABLE}
+		${CMAKE_SOURCE_DIR}/tests/test_polycrystal_3d.py ${CMAKE_SOURCE_DIR}
+		$<TARGET_FILE:test_polycrystal_3d> ${CMAKE_CURRENT_BINARY_DIR})
+	set_tests_properties(test_polycrystal_3d PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 add_executable(test_grain_orientation tests/test_grain_orientation.cpp)

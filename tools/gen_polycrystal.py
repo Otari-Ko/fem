@@ -106,6 +106,18 @@ def write_mesh(path, dim, nodes, regions, boundaries):
         out.write("$EndElements\n")
 
 
+def rotate_z90(nodes, boundaries, angles):
+    """Rotate a 3D sample and its crystal axes by +90 degrees about global z."""
+    rotated_names = {"xmin": "ymin", "xmax": "ymax", "ymin": "xmax", "ymax": "xmin",
+                     "zmin": "zmin", "zmax": "zmax"}
+    nodes = [(-y, x, z) for x, y, z in nodes]
+    boundaries = {rotated_names[name]: facets for name, facets in boundaries.items()}
+    # In Q = Rz(phi1) Rx(Phi) Rz(phi2), the sample rotation acts on the left.
+    angles = {g: ((p1 + math.pi / 2) % math.tau, P, p2)
+              for g, (p1, P, p2) in angles.items()}
+    return nodes, boundaries, angles
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dim", type=int, choices=(2, 3), required=True)
@@ -114,7 +126,10 @@ def main():
     parser.add_argument("--grains", type=int, required=True)
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--out", type=Path, required=True, help="output stem, without extension")
+    parser.add_argument("--rotate-z90", action="store_true", help="rotate the 3D sample about global +z")
     args = parser.parse_args()
+    if args.rotate_z90 and args.dim != 3:
+        parser.error("--rotate-z90 requires --dim 3")
     if len(args.size) != args.dim or len(args.cells) != args.dim:
         parser.error("--size and --cells must each have --dim components")
     if any(not math.isfinite(x) or x <= 0 for x in args.size):
@@ -127,6 +142,8 @@ def main():
     if not math.isfinite(jacobian) or jacobian <= 0:
         parser.error("cell Jacobian must be finite and positive")
     nodes, regions, boundaries, angles = generate(args.size, args.cells, args.grains, args.seed)
+    if args.rotate_z90:
+        nodes, boundaries, angles = rotate_z90(nodes, boundaries, angles)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     write_mesh(Path(str(args.out) + ".msh"), args.dim, nodes, regions, boundaries)
     with Path(str(args.out) + "_grains.csv").open("w", encoding="utf-8", newline="") as out:
