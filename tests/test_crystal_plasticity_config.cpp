@@ -50,14 +50,21 @@ int main(int argc, char** argv)
 			{"c11", params.c11}, {"c12", params.c12}, {"c44", params.c44},
 			{"eta", params.eta}, {"p", params.p}, {"h0", params.h0},
 			{"tau0", params.tau0}, {"taus", params.taus}, {"q", params.q}};
-		for (const auto preserve : std::array{std::optional<bool>{},
-			std::optional{false}, std::optional{true}}) {
-			if (preserve) varied["materials"]["body"]["params"]["preserve_plastic_volume"] = *preserve;
-			auto cfg = load(varied);
+		using Flag = std::optional<bool>;
+		for (const auto& [preserve, geometry] : std::array{
+			std::pair{Flag{}, Flag{}}, std::pair{Flag{false}, Flag{false}},
+			std::pair{Flag{true}, Flag{}}, std::pair{Flag{}, Flag{true}},
+			std::pair{Flag{true}, Flag{true}}}) {
+			auto settings = varied;
+			auto& jsonParams = settings["materials"]["body"]["params"];
+			if (preserve) jsonParams["preserve_plastic_volume"] = *preserve;
+			if (geometry) jsonParams["use_elastic_slip_geometry"] = *geometry;
+			auto cfg = load(settings);
 			auto* model = dynamic_cast<CrystalPlasticity*>(cfg.materials.front().model.get());
 			if (!model) throw std::runtime_error("wrong model type");
 			auto expectedParams = params;
 			expectedParams.preservePlasticVolume = preserve.value_or(false);
+			expectedParams.useElasticSlipGeometry = geometry.value_or(false);
 			CrystalPlasticity expected(expectedParams);
 			auto actualState = model->createState();
 			auto expectedState = expected.createState();
@@ -75,11 +82,13 @@ int main(int argc, char** argv)
 			ok &= (actual.Fp - reference.Fp).norm() == 0.0
 				&& actual.g == reference.g && actual.A == reference.A && actual.A > 0.0;
 		}
-		std::printf("  [numeric parameters and preserve_plastic_volume propagated] %s\n", ok ? "PASS" : "FAIL");
-		auto wrongVolume = doc;
-		for (const auto& invalid : {nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr)}) {
-			wrongVolume["materials"]["body"]["params"]["preserve_plastic_volume"] = invalid;
-			ok &= expectInvalid(wrongVolume, "preserve_plastic_volume");
+		std::printf("  [numeric parameters and optional model flags propagated] %s\n", ok ? "PASS" : "FAIL");
+		for (const auto* field : {"preserve_plastic_volume", "use_elastic_slip_geometry"}) {
+			auto wrongFlag = doc;
+			for (const auto& invalid : {nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr)}) {
+				wrongFlag["materials"]["body"]["params"][field] = invalid;
+				ok &= expectInvalid(wrongFlag, field);
+			}
 		}
 		for (const auto* field : {"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"}) {
 			auto missing = doc;

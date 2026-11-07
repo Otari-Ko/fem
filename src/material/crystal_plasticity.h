@@ -14,6 +14,7 @@ struct CrystalPlasticityParams {
 	double h0, tau0, taus;
 	double q;
 	bool preservePlasticVolume = false;
+	bool useElasticSlipGeometry = false;
 };
 
 constexpr int kNumSlipSystems = 12;
@@ -38,6 +39,7 @@ public:
 
 	// Return Pk2nd [MPa] at F in crystal axes; advance Fp/g/A and odqvist
 	// by dt [s]. Requires det(F) > 0 and a state made by createState().
+	// Elastic slip geometry resolves the Mandel stress on the lattice dyads.
 	// With volume preservation enabled, normalize the changed Euler trial
 	// to det(Fp) = 1. Reject invalid trials before updating the history.
 	// dt == 0 delegates to probe without writing any state bytes.

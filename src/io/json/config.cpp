@@ -58,10 +58,17 @@ std::shared_ptr<MaterialModel> buildMaterial(
 		}
 		const auto& p = j.at("params");
 		constexpr auto volumeField = "preserve_plastic_volume";
-		const auto volumeOption = p.find(volumeField);
-		if (volumeOption != p.end() && !volumeOption->is_boolean()) {
-			throw std::invalid_argument("crystal_plasticity.params: 'preserve_plastic_volume' must be a boolean");
-		}
+		constexpr auto geometryField = "use_elastic_slip_geometry";
+		const auto readFlag = [&p](const char* name) {
+			const auto option = p.find(name);
+			if (option == p.end()) return false;
+			if (!option->is_boolean()) {
+				throw std::invalid_argument(std::string("crystal_plasticity.params: '") + name + "' must be a boolean");
+			}
+			return option->get<bool>();
+		};
+		const bool preserveVolume = readFlag(volumeField);
+		const bool elasticGeometry = readFlag(geometryField);
 		const std::array<const char*, 9> fields{
 			"c11", "c12", "c44", "eta", "p", "h0", "tau0", "taus", "q"};
 		for (const auto* name : fields) {
@@ -73,7 +80,7 @@ std::shared_ptr<MaterialModel> buildMaterial(
 			}
 		}
 		for (auto it = p.begin(); it != p.end(); ++it) {
-			if (it.key() != volumeField
+			if (it.key() != volumeField && it.key() != geometryField
 				&& std::find(fields.begin(), fields.end(), it.key()) == fields.end()) {
 				throw std::invalid_argument("crystal_plasticity.params: unknown field '" + it.key() + "'");
 			}
@@ -82,7 +89,7 @@ std::shared_ptr<MaterialModel> buildMaterial(
 			p.at("c11").get<double>(), p.at("c12").get<double>(), p.at("c44").get<double>(),
 			p.at("eta").get<double>(), p.at("p").get<double>(), p.at("h0").get<double>(),
 			p.at("tau0").get<double>(), p.at("taus").get<double>(), p.at("q").get<double>(),
-			volumeOption != p.end() && volumeOption->get<bool>()});
+			preserveVolume, elasticGeometry});
 	}
 
 	if (type == "mct") {

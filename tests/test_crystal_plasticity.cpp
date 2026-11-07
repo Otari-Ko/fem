@@ -198,7 +198,7 @@ bool checkObjectivity(CrystalPlasticity& material, const CrystalPlasticityState&
 	CrystalPlasticityState plain = seed;
 	const Matrix3d expected = material.computeStressPk2nd(F, plain, 1e-3);
 	double maximum = 0.0;
-	bool ok = true;
+	bool ok = plain.A > seed.A;
 	for (int i = 0; i < 8; ++i) {
 		const Vector3d axis(uniform(random), uniform(random), uniform(random));
 		const Matrix3d W = Eigen::AngleAxisd(std::numbers::pi * uniform(random),
@@ -206,7 +206,11 @@ bool checkObjectivity(CrystalPlasticity& material, const CrystalPlasticityState&
 		CrystalPlasticityState rotated = seed;
 		const Matrix3d actual = material.computeStressPk2nd(W * F, rotated, 1e-3);
 		const double error = relativeError(actual, expected);
-		ok &= error < 1e-10;
+		ok &= error < 1e-10 && relativeError(rotated.Fp, plain.Fp) < 1e-10
+			&& std::abs(rotated.A - plain.A) < 1e-10;
+		for (std::size_t a = 0; a < plain.g.size(); ++a) {
+			ok &= std::abs(rotated.g[a] - plain.g[a]) < 1e-10 * plain.g[a];
+		}
 		maximum = std::max(maximum, error);
 	}
 	std::printf("  [objectivity, 8 rotations] max relative error=%.3e\n", maximum);
@@ -263,6 +267,60 @@ bool checkPreservedVolume()
 	return ok && unloaded && rejected;
 }
 
+// Activate one signed system at a time and compute its rate in spatial axes.
+bool checkElasticSlipGeometry()
+{
+	auto params = kParams;
+	params.useElasticSlipGeometry = true;
+	CrystalPlasticity material(params);
+	const auto virgin = material.createState();
+	const Vector3d s = Vector3d(0, 1, -1).normalized();
+	const Vector3d m = Vector3d(1, 1, 1).normalized();
+	constexpr double dt = 1e-4;
+	Matrix3d Fp0 = Matrix3d::Identity();
+	Fp0(1, 0) = 0.04;
+	std::array<Matrix3d, 2> elastic;
+	elastic[0] << 1.04, 0.08, -0.01, -0.015, 0.985, 0.045, 0.02, -0.025, 0.99;
+	elastic[1] << 0.985, 0.02, 0.035, -0.02, 0.96, -0.05, 0.01, 0.025, 1.04;
+	bool ok = true;
+	for (int direction = 0; direction < 2; ++direction) {
+		const double sign = direction == 0 ? 1.0 : -1.0;
+		const auto& Fe = elastic[direction];
+		const Matrix3d Se = material.computeStressPk2ndProbe(Fe, *virgin);
+		const Matrix3d tau = Fe * Se * Fe.transpose();
+		const Vector3d spatialDirection = Fe * (sign * s);
+		const Vector3d spatialNormal = Fe.inverse().transpose() * m;
+		const double resolved = spatialDirection.dot(tau * spatialNormal);
+		const double increment = (dt / params.eta) * (std::pow(resolved / params.tau0, params.p) - 1.0);
+		const Matrix3d expectedFp = Fp0 + increment * (sign * s) * m.transpose() * Fp0;
+
+		auto state = material.createState();
+		auto& st = static_cast<CrystalPlasticityState&>(*state);
+		st.Fp = Fp0;
+		st.g.fill(1e6);
+		st.g[direction * kNumSlipSystems] = params.tau0;
+		const Matrix3d F = Fe * Fp0;
+		const Matrix3d stress = material.computeStressPk2nd(F, st, dt);
+		const double fpError = relativeError(st.Fp, expectedFp);
+		const double slipError = std::abs(st.A - increment) / increment;
+		ok &= resolved > params.tau0 && fpError < 1e-12 && slipError < 1e-12
+			&& stress.allFinite() && st.odqvist == st.A;
+		std::printf("  [elastic slip sign=%+.0f] resolved=%.6f MPa; Fp error=%.3e, slip error=%.3e\n",
+			sign, resolved, fpError, slipError);
+	}
+	ok &= checkElastic(material);
+	const auto seed = integrateShear(material, 1e-3, 200);
+	ok &= checkReadOnly(material, seed);
+	ok &= checkObjectivity(material, seed);
+
+	params.preservePlasticVolume = true;
+	CrystalPlasticity combined(params);
+	double maxVolumeError;
+	const auto normalized = integrateShear(combined, 1e-3, 200, &maxVolumeError);
+	std::printf("  [elastic slip and preserved volume] peak |det Fp-1|=%.3e\n", maxVolumeError);
+	return ok && seed.A > 0.0 && normalized.A > 0.0 && maxVolumeError < 1e-12;
+}
+
 // Reject a zero viscosity, a zero hardening denominator and a non-finite ratio.
 bool checkParameters()
 {
@@ -304,6 +362,7 @@ int main(int argc, char** argv)
 		ok &= checkObjectivity(material, seed);
 		ok &= checkVolume(material, seed);
 		ok &= checkPreservedVolume();
+		ok &= checkElasticSlipGeometry();
 		ok &= checkParameters();
 		std::printf("%s\n", ok ? "PASS" : "FAIL");
 		return ok ? EXIT_SUCCESS : EXIT_FAILURE;

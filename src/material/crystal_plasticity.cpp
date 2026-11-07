@@ -117,8 +117,12 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 	assert(F.allFinite() && F.determinant() > 0.0);
 	auto& st = static_cast<CrystalPlasticityState&>(state);
 	const Matrix3d Fe = F * st.Fp.inverse();
-	const Matrix3d tau = Fe * elasticPk2ndIntermediate(Fe, C6_) * Fe.transpose();
-	const Matrix3d Re = Fe * inverseSqrtSym(Fe.transpose() * Fe);
+	const Matrix3d slipStress = params_.useElasticSlipGeometry
+		? Matrix3d((Fe.transpose() * Fe) * elasticPk2ndIntermediate(Fe, C6_))
+		: Matrix3d(Fe * elasticPk2ndIntermediate(Fe, C6_) * Fe.transpose());
+	const Matrix3d Re = params_.useElasticSlipGeometry
+		? Matrix3d(Matrix3d::Identity())
+		: Matrix3d(Fe * inverseSqrtSym(Fe.transpose() * Fe));
 	const auto& dyads = slipDyads();
 	std::array<double, 2 * kNumSlipSystems> lambda;
 	Matrix3d Lp = Matrix3d::Zero();
@@ -127,10 +131,15 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 		const double sign = direction == 0 ? 1.0 : -1.0;
 		for (int a = 0; a < kNumSlipSystems; ++a) {
 			const int alpha = direction * kNumSlipSystems + a;
-			// shortcut: Re ignores lattice stretch; use Fe-based directions only in a later model option.
-			const Matrix3d rotated = Re * dyads[a] * Re.transpose();
-			const Matrix3d P = (0.5 * sign) * (rotated + rotated.transpose());
-			const double resolved = (tau.array() * P.array()).sum();
+			double resolved;
+			if (params_.useElasticSlipGeometry) {
+				resolved = sign * (slipStress.array() * dyads[a].array()).sum();
+			} else {
+				// shortcut: the Fortran projection accounts for lattice rotation only.
+				const Matrix3d rotated = Re * dyads[a] * Re.transpose();
+				const Matrix3d P = (0.5 * sign) * (rotated + rotated.transpose());
+				resolved = (slipStress.array() * P.array()).sum();
+			}
 			const double phi = std::max(0.0, resolved - st.g[alpha]);
 			lambda[alpha] = (std::pow(phi / st.g[alpha] + 1.0, params_.p) - 1.0) / params_.eta;
 			Lp += (sign * lambda[alpha]) * dyads[a];

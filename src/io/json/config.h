@@ -38,7 +38,8 @@
 // Material schema: neo_hookean {mu,k}; mct {config_path};
 // crystal_plasticity {c11,c12,c44,eta,p,h0,tau0,taus,q} under "params".
 // The nine crystal-plasticity numbers are required and must be finite.
-// Optional boolean preserve_plastic_volume defaults to false.
+// Optional booleans preserve_plastic_volume and use_elastic_slip_geometry
+// default to false.
 // Stresses use consistent caller units (examples: MPa), eta uses seconds,
 // p and q are dimensionless. Constructor checks: c11 > c12, c44 > 0,
 // eta > 0, p > 0, h0 >= 0, taus > tau0 > 0.
