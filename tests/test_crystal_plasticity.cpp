@@ -321,14 +321,15 @@ bool checkElasticSlipGeometry()
 	return ok && seed.A > 0.0 && normalized.A > 0.0 && maxVolumeError < 1e-12;
 }
 
-// Reject a zero viscosity, a zero hardening denominator and a non-finite ratio.
+// Reject a zero viscosity, a zero hardening denominator, a non-finite and a negative ratio.
 bool checkParameters()
 {
-	std::array<CrystalPlasticityParams, 3> invalid{kParams, kParams, kParams};
+	std::array<CrystalPlasticityParams, 4> invalid{kParams, kParams, kParams, kParams};
 	invalid[0].eta = 0.0;
 	invalid[1].taus = kParams.tau0;
 	invalid[2].q = std::numeric_limits<double>::quiet_NaN();
-	const std::array<const char*, 3> fields{"eta", "taus", "q"};
+	invalid[3].q = -0.5;
+	const std::array<const char*, 4> fields{"eta", "taus", "q", "q"};
 	bool ok = true;
 	for (std::size_t i = 0; i < invalid.size(); ++i) {
 		try {

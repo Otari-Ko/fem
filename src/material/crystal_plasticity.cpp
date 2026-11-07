@@ -102,6 +102,8 @@ CrystalPlasticity::CrystalPlasticity(const CrystalPlasticityParams& params)
 		throw std::invalid_argument("CrystalPlasticity: tau0 must be positive");
 	if (!(params.taus > params.tau0))
 		throw std::invalid_argument("CrystalPlasticity: taus must be greater than tau0");
+	if (!(params.q >= 0.0))
+		throw std::invalid_argument("CrystalPlasticity: q must be non-negative");
 
 	C6_.block<3, 3>(0, 0).setConstant(params.c12);
 	C6_.diagonal().head<3>().setConstant(params.c11);
@@ -116,40 +118,47 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 	if (dt == 0.0) return computeStressPk2ndProbe(F, state);
 	assert(F.allFinite() && F.determinant() > 0.0);
 	auto& st = static_cast<CrystalPlasticityState&>(state);
+
+	// Resolved shear of system a is s_a . T . m_a with crystal-axis s, m:
+	// Fortran law T = Re^T tau Re (tau = Fe Se Fe^T), elastic geometry T = Ce Se.
 	const Matrix3d Fe = F * st.Fp.inverse();
-	const Matrix3d slipStress = params_.useElasticSlipGeometry
-		? Matrix3d((Fe.transpose() * Fe) * elasticPk2ndIntermediate(Fe, C6_))
-		: Matrix3d(Fe * elasticPk2ndIntermediate(Fe, C6_) * Fe.transpose());
-	const Matrix3d Re = params_.useElasticSlipGeometry
-		? Matrix3d(Matrix3d::Identity())
-		: Matrix3d(Fe * inverseSqrtSym(Fe.transpose() * Fe));
+	const Matrix3d Ce = Fe.transpose() * Fe;
+	const Matrix3d Se = elasticPk2ndIntermediate(Fe, C6_);
+	Matrix3d T;
+	if (params_.useElasticSlipGeometry) {
+		T = Ce * Se;
+	} else {
+		// shortcut: the Fortran projection accounts for lattice rotation only.
+		const Matrix3d Re = Fe * inverseSqrtSym(Ce);
+		T = Re.transpose() * (Fe * Se * Fe.transpose()) * Re;
+	}
 	const auto& dyads = slipDyads();
-	std::array<double, 2 * kNumSlipSystems> lambda;
+	std::array<double, kNumSlipSystems> resolved;
+	for (int a = 0; a < kNumSlipSystems; ++a) {
+		resolved[a] = (T.array() * dyads[a].array()).sum();
+	}
+
+	// Slip rates in Fortran order: all systems with sign +1, then with -1.
+	std::array<double, 2 * kNumSlipSystems> rate;
 	Matrix3d Lp = Matrix3d::Zero();
-	double A = st.A;
+	double totalRate = 0.0;
 	for (int direction = 0; direction < 2; ++direction) {
 		const double sign = direction == 0 ? 1.0 : -1.0;
 		for (int a = 0; a < kNumSlipSystems; ++a) {
 			const int alpha = direction * kNumSlipSystems + a;
-			double resolved;
-			if (params_.useElasticSlipGeometry) {
-				resolved = sign * (slipStress.array() * dyads[a].array()).sum();
-			} else {
-				// shortcut: the Fortran projection accounts for lattice rotation only.
-				const Matrix3d rotated = Re * dyads[a] * Re.transpose();
-				const Matrix3d P = (0.5 * sign) * (rotated + rotated.transpose());
-				resolved = (slipStress.array() * P.array()).sum();
-			}
-			const double phi = std::max(0.0, resolved - st.g[alpha]);
-			lambda[alpha] = (std::pow(phi / st.g[alpha] + 1.0, params_.p) - 1.0) / params_.eta;
-			Lp += (sign * lambda[alpha]) * dyads[a];
-			A += dt * lambda[alpha];
+			const double phi = std::max(0.0, sign * resolved[a] - st.g[alpha]);
+			rate[alpha] = (std::pow(phi / st.g[alpha] + 1.0, params_.p) - 1.0) / params_.eta;
+			Lp += (sign * rate[alpha]) * dyads[a];
+			totalRate += rate[alpha];
 		}
 	}
+	if (totalRate == 0.0) {
+		return computeStressPk2ndProbe(F, state);
+	}
+
 	// shortcut: the default Euler step drifts det(Fp), as in the Fortran law.
-	Matrix3d Fp = st.Fp;
-	Fp += (dt * Lp * st.Fp).eval();
-	if (params_.preservePlasticVolume && Fp != st.Fp) {
+	Matrix3d Fp = st.Fp + dt * Lp * st.Fp;
+	if (params_.preservePlasticVolume) {
 		const double detFp = Fp.determinant();
 		if (!std::isfinite(detFp) || detFp <= 0.0) {
 			throw std::domain_error(
@@ -161,14 +170,15 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 		}
 	}
 	st.Fp = Fp;
-	st.A = A;
+	st.A += dt * totalRate;
+
+	// Latent hardening: q for every other system, 1 for both signs of the same one.
 	const double sech = 1.0 / std::cosh(params_.h0 * st.A / (params_.taus - params_.tau0));
 	const double h = params_.h0 * sech * sech;
-	for (int alpha = 0; alpha < static_cast<int>(lambda.size()); ++alpha) {
-		for (int beta = 0; beta < static_cast<int>(lambda.size()); ++beta) {
-			const bool same = alpha % kNumSlipSystems == beta % kNumSlipSystems;
-			st.g[alpha] += dt * h * (params_.q + (1.0 - params_.q) * same) * lambda[beta];
-		}
+	for (int alpha = 0; alpha < 2 * kNumSlipSystems; ++alpha) {
+		const int a = alpha % kNumSlipSystems;
+		const double sameSystem = rate[a] + rate[a + kNumSlipSystems];
+		st.g[alpha] += dt * h * (params_.q * totalRate + (1.0 - params_.q) * sameSystem);
 	}
 	st.odqvist = st.A;
 	return computeStressPk2ndProbe(F, state);

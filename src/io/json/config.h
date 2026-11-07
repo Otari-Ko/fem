@@ -42,7 +42,7 @@
 // default to false.
 // Stresses use consistent caller units (examples: MPa), eta uses seconds,
 // p and q are dimensionless. Constructor checks: c11 > c12, c44 > 0,
-// eta > 0, p > 0, h0 >= 0, taus > tau0 > 0.
+// eta > 0, p > 0, h0 >= 0, taus > tau0 > 0, q >= 0.
 
 // Mesh-section configuration.
 struct MeshConfig {
