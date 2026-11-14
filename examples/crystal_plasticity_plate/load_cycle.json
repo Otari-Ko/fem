@@ -1,0 +1,277 @@
+{
+  "mesh": {
+    "path": "plate.msh",
+    "problem_type": "three_dimensional",
+    "density": 2.7,
+    "default_integration": {
+      "rule": "full"
+    }
+  },
+  "materials": {
+    "crystal_01": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0001"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [0.0, 0.0, 0.0]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_02": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0002"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [0.4, 0.7, 1.2]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_03": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0003"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [1.1, 1.0, 0.3]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_04": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0004"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [2.0, 0.6, 1.5]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_05": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0005"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [0.8, 1.4, 2.2]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_06": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0006"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [2.7, 0.9, 0.5]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_07": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0007"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [1.6, 1.2, 2.8]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    },
+    "crystal_08": {
+      "type": "crystal_plasticity",
+      "groups": ["grain_0008"],
+      "orientation": {
+        "type": "euler_bunge",
+        "angles": [3.4, 0.4, 1.8]
+      },
+      "params": {
+        "c11": 107300.0,
+        "c12": 60900.0,
+        "c44": 28300.0,
+        "eta": 5.0,
+        "p": 2.0,
+        "h0": 534.0,
+        "tau0": 60.0,
+        "taus": 108.0,
+        "q": 1.4,
+        "preserve_plastic_volume": true,
+        "use_elastic_slip_geometry": true
+      }
+    }
+  },
+  "boundary_conditions": {
+    "amplitudes": {
+      "grip_cycle": {
+        "type": "table",
+        "points": [
+          [0.0, 0.0],
+          [0.02, 0.25],
+          [0.06, 1.0],
+          [0.08, 1.0],
+          [0.12, 0.0]
+        ]
+      },
+      "pressure_cycle": {
+        "type": "table",
+        "points": [
+          [0.0, 0.0],
+          [0.03, 1.0],
+          [0.08, 1.0],
+          [0.12, 0.0]
+        ]
+      }
+    },
+    "boundary": [
+      {
+        "kind": "dirichlet",
+        "group": "left_grip",
+        "fix": ["x", "y", "z"],
+        "value": 0.0
+      },
+      {
+        "kind": "dirichlet",
+        "group": "right_grip",
+        "fix": ["x", "y"],
+        "value": [0.04, 0.012, 0.0],
+        "amplitude": "grip_cycle"
+      },
+      {
+        "kind": "dirichlet",
+        "group": "right_grip",
+        "fix": ["z"],
+        "value": 0.0
+      },
+      {
+        "kind": "pressure",
+        "group": "hole_wall",
+        "value": 20.0,
+        "amplitude": "pressure_cycle"
+      }
+    ]
+  },
+  "time": {
+    "dt": 4e-05,
+    "t_end": 0.12,
+    "damping": 100.0
+  },
+  "output": {
+    "directory": "../../build/crystal_plasticity_plate",
+    "stem": "plate",
+    "every_n_steps": 250,
+    "fields": ["region_id", "mean_odqvist", "von_mises", "cauchy_stress"]
+  },
+  "probes": {
+    "csv": "../../build/crystal_plasticity_plate/history.csv",
+    "every_n_steps": 25,
+    "fields": [
+      {
+        "type": "displacement",
+        "name": "u_right_x",
+        "node_set": "right_grip",
+        "component": 0
+      },
+      {
+        "type": "displacement",
+        "name": "u_right_y",
+        "node_set": "right_grip",
+        "component": 1
+      },
+      {
+        "type": "reaction",
+        "name": "F_right_x",
+        "node_set": "right_grip",
+        "component": 0
+      },
+      {
+        "type": "reaction",
+        "name": "F_right_y",
+        "node_set": "right_grip",
+        "component": 1
+      },
+      {
+        "type": "reaction",
+        "name": "F_left_x",
+        "node_set": "left_grip",
+        "component": 0
+      }
+    ]
+  }
+}
