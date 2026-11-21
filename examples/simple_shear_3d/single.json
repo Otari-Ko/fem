@@ -1,0 +1,36 @@
+{
+  "mesh": {
+    "path": "../crystal_plasticity_single/cube.msh",
+    "problem_type": "three_dimensional",
+    "density": 2.7e-5,
+    "default_integration": { "rule": "full" }
+  },
+  "materials": {
+    "body": {
+      "type": "crystal_plasticity",
+      "params": {
+        "c11": 107300.0, "c12": 60900.0, "c44": 28300.0,
+        "eta": 5.0, "p": 2.0,
+        "h0": 534.0, "tau0": 60.0, "taus": 108.0, "q": 1.4
+      }
+    }
+  },
+  "boundary_conditions": {
+    "amplitudes": {
+      "shear": { "type": "ramp", "t0": 0.0, "t1": 1.0, "v0": 0.0, "v1": 1.0 }
+    },
+    "boundary": [
+      { "kind": "dirichlet", "group": "body", "fix": ["z"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "bottom", "fix": ["x", "y"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "top", "fix": ["y"], "value": 0.0 },
+      { "kind": "dirichlet", "group": "top", "fix": ["x"], "value": 0.02, "amplitude": "shear" }
+    ]
+  },
+  "time": { "dt": 2.0e-6, "t_end": 1.0, "damping": 1500.0 },
+  "output": {
+    "directory": "../../build/simple_shear_3d/single",
+    "stem": "single",
+    "every_n_steps": 5000,
+    "fields": ["cauchy_stress", "von_mises", "mean_odqvist"]
+  }
+}
