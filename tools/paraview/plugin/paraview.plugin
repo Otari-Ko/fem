@@ -1,6 +1,0 @@
-NAME
-  FemWorkbench
-DESCRIPTION
-  Gmsh, FEM runs and GLM in a ParaView dock
-REQUIRES_MODULES
-  ParaView::pqApplicationComponents
