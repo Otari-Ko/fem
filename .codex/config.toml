@@ -1,0 +1,3 @@
+[mcp_servers.fem]
+command = "uv"
+args = ["run", "--script", "tools/fem_mcp.py"]
