@@ -15,26 +15,17 @@
 
 #include "element/hex8.h"
 #include "element/quad4.h"
+#include "element/tet4.h"
+#include "element/tri3.h"
 #include "quadrature/quadrature_rules.h"
 
 namespace {
 
 constexpr int kGmshLine2 = 1;
+constexpr int kGmshTri3  = 2;
 constexpr int kGmshQuad4 = 3;
+constexpr int kGmshTet4  = 4;
 constexpr int kGmshHex8  = 5;
-
-// Local edge / face tables are intentionally NOT duplicated here: the
-// authoritative copies live as `static constexpr` members on Quad4 and Hex8
-// (Quad4::EDGE_NODES, Hex8::FACE_NODES). buildFaceMap reads them directly.
-// This guarantees that the (volElemId, localFaceId) tuples emitted by the
-// reader stay aligned with the volume element's face-fabric — if the volume
-// table is ever reordered, the reader updates automatically.
-//
-// Note: the canonical-key path (sorted node tuple) is order-insensitive, so
-// the SET of nodes per face/edge is what the lookup depends on. The local
-// face index, however, IS read straight out of the table and propagated
-// into Mesh::Facet, so it must equal the volume element's own local face
-// numbering.
 
 struct PhysicalName {
 	int dim;
@@ -230,7 +221,7 @@ void parseElementsBody(
 	int nBlocks = 0, nElemsTotal = 0, minTag = 0, maxTag = 0;
 	hdr >> nBlocks >> nElemsTotal >> minTag >> maxTag;
 
-	bool sawHex = false, sawQuad = false;
+	std::vector<BoundaryElem> parsedElements;
 
 	for (int b = 0; b < nBlocks; ++b) {
 		if (!r.getLine(s)) r.fail("unexpected EOF in $Elements block header");
@@ -238,18 +229,21 @@ void parseElementsBody(
 		int entDim = 0, entTag = 0, gmshType = 0, nElems = 0;
 		bh >> entDim >> entTag >> gmshType >> nElems;
 
-		const int nodesPerElem =
-			(gmshType == kGmshLine2) ? 2 :
-			(gmshType == kGmshQuad4) ? 4 :
-			(gmshType == kGmshHex8 ) ? 8 : -1;
-		if (nodesPerElem < 0) {
-			r.fail("unsupported Gmsh element type "
-				+ std::to_string(gmshType)
-				+ " (only Line2, Quad4, Hex8 are recognised)");
+		int nodesPerElem = 0;
+		int elementDim = 0;
+		switch (gmshType) {
+		case kGmshLine2: nodesPerElem = 2; elementDim = 1; break;
+		case kGmshTri3:  nodesPerElem = 3; elementDim = 2; break;
+		case kGmshQuad4: nodesPerElem = 4; elementDim = 2; break;
+		case kGmshTet4:  nodesPerElem = 4; elementDim = 3; break;
+		case kGmshHex8:  nodesPerElem = 8; elementDim = 3; break;
+		default:
+			r.fail("unsupported Gmsh element type " + std::to_string(gmshType)
+				+ " (supported: Line2, Tri3, Quad4, Tet4, Hex8)");
 		}
-
-		if (gmshType == kGmshHex8) sawHex = true;
-		if (gmshType == kGmshQuad4) sawQuad = true;
+		if (entDim != elementDim) {
+			r.fail("Gmsh element type does not match entity dimension");
+		}
 
 		for (int i = 0; i < nElems; ++i) {
 			if (!r.getLine(s)) r.fail("unexpected EOF in $Elements body");
@@ -268,41 +262,21 @@ void parseElementsBody(
 				}
 				nodeIdx[k] = it->second;
 			}
-			if (gmshType == kGmshHex8) {
-				volElems.push_back({std::move(nodeIdx), entTag});
-			} else if (gmshType == kGmshQuad4) {
-				if (entDim == 2) {
-					// Will be classified after the mesh dim is finalised.
-					volElems.push_back({std::move(nodeIdx), entTag});
-				} else {
-					bndElems.push_back({std::move(nodeIdx), entTag, entDim});
-				}
-			} else {
-				bndElems.push_back({std::move(nodeIdx), entTag, entDim});
-			}
+			parsedElements.push_back({std::move(nodeIdx), entTag, entDim});
+			meshDim = std::max(meshDim, entDim);
 		}
 	}
 	expectTag(r, "$EndElements");
 
-	if (sawHex) {
-		meshDim = 3;
-		// In a 3D mesh, the surface Quad4s must have been booked as boundary,
-		// not volume. They were stored in volElems if they came from a 2D
-		// entity — re-classify.
-		std::vector<VolumeElem> trueVol;
-		trueVol.reserve(volElems.size());
-		for (auto& v : volElems) {
-			if (v.nodeIdx.size() == 8) {
-				trueVol.push_back(std::move(v));
-			} else {
-				bndElems.push_back({std::move(v.nodeIdx), v.entityTag, 2});
-			}
+	if (meshDim < 2) {
+		r.fail("no Tri3, Quad4, Tet4 or Hex8 volume elements found in $Elements");
+	}
+	for (auto& elem : parsedElements) {
+		if (elem.entityDim == meshDim) {
+			volElems.push_back({std::move(elem.nodeIdx), elem.entityTag});
+		} else {
+			bndElems.push_back(std::move(elem));
 		}
-		volElems = std::move(trueVol);
-	} else if (sawQuad) {
-		meshDim = 2;
-	} else {
-		r.fail("no Quad4 or Hex8 volume elements found in $Elements");
 	}
 }
 
@@ -318,33 +292,26 @@ std::map<std::vector<int>, std::pair<int, int>> buildFaceMap(
 	const std::vector<VolumeElem>& volElems, int meshDim)
 {
 	std::map<std::vector<int>, std::pair<int, int>> result;
-	if (meshDim == 2) {
-		for (std::size_t e = 0; e < volElems.size(); ++e) {
-			const auto& v = volElems[e];
-			for (int f = 0; f < Quad4::NumLocalFaces; ++f) {
-				const auto& edge = Quad4::EDGE_NODES[f];
-				std::vector<int> face = {
-					v.nodeIdx[edge[0]],
-					v.nodeIdx[edge[1]],
-				};
+	for (std::size_t e = 0; e < volElems.size(); ++e) {
+		const auto& nodes = volElems[e].nodeIdx;
+		const auto addFaces = [&](const auto& localFaces) {
+			for (std::size_t f = 0; f < localFaces.size(); ++f) {
+				std::vector<int> face;
+				for (int localNode : localFaces[f]) {
+					face.push_back(nodes[localNode]);
+				}
 				result[canonical(std::move(face))] =
-					{static_cast<int>(e), f};
+					{static_cast<int>(e), static_cast<int>(f)};
 			}
-		}
-	} else {
-		for (std::size_t e = 0; e < volElems.size(); ++e) {
-			const auto& v = volElems[e];
-			for (int f = 0; f < Hex8::NumLocalFaces; ++f) {
-				const auto& face_t = Hex8::FACE_NODES[f];
-				std::vector<int> face = {
-					v.nodeIdx[face_t[0]],
-					v.nodeIdx[face_t[1]],
-					v.nodeIdx[face_t[2]],
-					v.nodeIdx[face_t[3]],
-				};
-				result[canonical(std::move(face))] =
-					{static_cast<int>(e), f};
-			}
+		};
+		if (meshDim == 2 && nodes.size() == 3) {
+			addFaces(Tri3::EDGE_NODES);
+		} else if (meshDim == 2) {
+			addFaces(Quad4::EDGE_NODES);
+		} else if (nodes.size() == 4) {
+			addFaces(Tet4::FACE_NODES);
+		} else {
+			addFaces(Hex8::FACE_NODES);
 		}
 	}
 	return result;
@@ -421,7 +388,22 @@ std::vector<std::unique_ptr<Element>> buildVolumeElements(
 	std::vector<std::unique_ptr<Element>> elements;
 	elements.reserve(volElems.size());
 	for (const auto& v : volElems) {
-		if (meshDim == 2) {
+		const bool isTri3 = meshDim == 2 && v.nodeIdx.size() == 3;
+		const bool isTet4 = meshDim == 3 && v.nodeIdx.size() == 4;
+		if (!useReducedIntegration && (isTri3 || isTet4)) {
+			throw std::invalid_argument(
+				std::string("readGmshMesh: ") + (isTri3 ? "Tri3" : "Tet4")
+				+ " supports only one-point integration; set "
+				"mesh.default_integration.rule to 'reduced'");
+		}
+		if (isTri3) {
+			const std::array<int, 3> ids{v.nodeIdx[0], v.nodeIdx[1], v.nodeIdx[2]};
+			elements.push_back(std::make_unique<Tri3>(ids, problemType));
+		} else if (isTet4) {
+			const std::array<int, 4> ids{
+				v.nodeIdx[0], v.nodeIdx[1], v.nodeIdx[2], v.nodeIdx[3]};
+			elements.push_back(std::make_unique<Tet4>(ids));
+		} else if (meshDim == 2) {
 			std::array<int, 4> ids{v.nodeIdx[0], v.nodeIdx[1],
 			                       v.nodeIdx[2], v.nodeIdx[3]};
 			elements.push_back(std::make_unique<Quad4>(

@@ -138,7 +138,7 @@ int main(int argc, char** argv)
 
 		// ---------------------------------------------------------------------
 		// Step 4. Read the Gmsh mesh and bind the materials.
-		// Element type (Quad4 / Hex8) is auto-detected by readGmshMesh from
+		// Element type is auto-detected by readGmshMesh from
 		// the .msh element types. Mesh's constructor calls Element::setMaterial
 		// per element (one in the single-material path, per-region in the
 		// multi-material path), then fills the per-Gauss-point reference cache.
