@@ -1,6 +1,9 @@
 #pragma once
 
+#include <optional>
+
 #include "bc/boundary_spec.h"
+#include "core/problem_type.h"
 #include "mesh/mesh.h"
 #include "solver/explicit_cd.h"
 
@@ -30,5 +33,6 @@
 //
 // The returned BoundaryConditions captures pointers into the spec's amplitude
 // curves: callers MUST keep the BoundarySpec alive for at least as long as
-// the solver runs.
-BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mesh);
+// the solver runs. A periodic spec requires an explicit PlaneStrain problem type.
+BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mesh,
+	std::optional<ProblemType> problemType = std::nullopt);

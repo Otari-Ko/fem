@@ -39,6 +39,21 @@ struct BoundaryConditions {
 	// iterates through this in its external-force pass each step. See
 	// bc/pressure_load.h for the per-entry layout.
 	std::vector<PressureLoad> pressureLoads;
+
+	struct PeriodicClass {
+		// Global index of the node from which the prescribed jumps are measured.
+		int referenceNode;
+		// Global indices of the other nodes in the class.
+		std::vector<int> dependentNodes;
+		// Initial vectors X - Xref, in the same order as dependentNodes.
+		std::vector<Vector3d> referenceOffsets;
+		// True when the reference node has zero prescribed displacement.
+		bool anchored = false;
+	};
+
+	std::vector<PeriodicClass> periodicClasses;
+	// Prescribed macroscopic deformation gradient at the current time.
+	std::function<Matrix3d(double)> FMacro;
 };
 
 // Time-stepping parameters for the explicit central-difference solver.
@@ -126,6 +141,9 @@ private:
 	// the current and stored previous displacement, zero a, and advance the
 	// stored previous displacement.
 	void applyKinematicBCs();
+
+	void updateAccelerations(const VectorXd& fInt, const VectorXd& fExt);
+	void applyPeriodicDisplacements(const Matrix3d& FMacro);
 
 	// Previous-step displacement at each prescribed DOF (parallel to
 	// bcs_.prescribedDisp). Used for backward-difference velocity recovery.

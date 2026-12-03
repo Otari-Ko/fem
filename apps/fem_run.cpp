@@ -243,12 +243,17 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		BoundarySpec bcSpec = parseBoundarySpecFromJsonString(
 			cfg.boundarySection.dump());
-		BoundaryConditions bcs = compileBoundarySpec(bcSpec, mesh);
+		BoundaryConditions bcs = compileBoundarySpec(bcSpec, mesh, cfg.mesh.problemType);
 
 		std::cout << std::format(
 			"[fem_run] BCs:       {} fixed DOFs, {} prescribed DOFs\n",
 			bcs.fixedDofs.size(),
 			bcs.prescribedDisp.size());
+		if (!bcs.periodicClasses.empty()) {
+			std::cout << std::format(
+				"[fem_run] BCs:       {} periodic node classes (one anchored)\n",
+				bcs.periodicClasses.size());
+		}
 
 		// ---------------------------------------------------------------------
 		// Step 6. Time stepping & output configuration echo.

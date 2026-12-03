@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -59,6 +60,12 @@ struct NodalForceBc {
 	std::string amplitudeName;
 };
 
+struct PeriodicBc {
+	Matrix2d H = Matrix2d::Zero();
+	std::string amplitudeName;
+	std::optional<double> tolerance;
+};
+
 // Container holding all BCs and the amplitude curves they reference.
 // Owns the amplitude-curve objects; the BC structs reference them by name
 // only, so the spec can be serialized / round-tripped without dangling
@@ -68,6 +75,7 @@ struct BoundarySpec {
 	std::vector<DirichletBc> dirichlet;
 	std::vector<PressureBc> pressure;
 	std::vector<NodalForceBc> nodalForce;
+	std::optional<PeriodicBc> periodic;
 
 	// Convenience lookup: returns nullptr if name is empty (caller treats this
 	// as the implicit constant-1 amplitude) or throws std::out_of_range if

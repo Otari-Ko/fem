@@ -185,6 +185,10 @@ add_executable(test_simplex tests/test_simplex.cpp)
 target_link_libraries(test_simplex PRIVATE fem_core)
 add_test(NAME test_simplex COMMAND test_simplex)
 
+add_executable(test_periodic_plane_strain tests/test_periodic_plane_strain.cpp)
+target_link_libraries(test_periodic_plane_strain PRIVATE fem_core)
+add_test(NAME test_periodic_plane_strain COMMAND test_periodic_plane_strain)
+
 add_executable(test_quadrature tests/test_quadrature.cpp)
 target_link_libraries(test_quadrature PRIVATE fem_core)
 add_test(NAME test_quadrature COMMAND test_quadrature)

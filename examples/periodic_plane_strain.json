@@ -1,0 +1,26 @@
+{
+  "mesh": {
+    "path": "meshes/periodic_square.msh",
+    "problem_type": "plane_strain",
+    "density": 1.0,
+    "default_integration": { "rule": "full" }
+  },
+  "materials": {
+    "body": { "type": "neo_hookean", "params": { "mu": 1.0, "k": 2.0 } }
+  },
+  "boundary_conditions": {
+    "amplitudes": {
+      "loading": { "type": "sine", "omega": 1.0, "phase": 0.0, "amp": 1.0 }
+    },
+    "boundary": [
+      { "kind": "periodic", "H": [[0.05, 0.10], [0.0, 0.0]], "amplitude": "loading" }
+    ]
+  },
+  "time": { "dt": 0.01, "t_end": 1.0 },
+  "output": {
+    "directory": "out/periodic_plane_strain",
+    "stem": "cell",
+    "every_n_steps": 20,
+    "fields": ["cauchy_stress"]
+  }
+}
