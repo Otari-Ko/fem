@@ -8,6 +8,8 @@
 
 #include "element/hex8.h"
 #include "element/quad4.h"
+#include "element/tet4.h"
+#include "element/tri3.h"
 
 namespace {
 
@@ -21,6 +23,8 @@ std::string formatStep(int step)
 // Returns (vtkTypeCode, nodesPerCell) for a given element.
 std::pair<int, int> vtkCellInfo(const Element& e)
 {
+	if (dynamic_cast<const Tri3*>(&e))   return {5, 3};
+	if (dynamic_cast<const Tet4*>(&e))   return {10, 4};
 	if (dynamic_cast<const Quad4*>(&e)) return {9, 4};
 	if (dynamic_cast<const Hex8*>(&e))  return {12, 8};
 	throw std::runtime_error("VtkWriter: unsupported element type");

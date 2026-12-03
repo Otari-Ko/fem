@@ -13,7 +13,7 @@
 #include "quadrature/quadrature.h"
 
 // Templated base for concrete elements. Each shape — Quad4 (NumNodes=4,
-// Dim=2), Hex8 (NumNodes=8, Dim=3), the planned Tri3 / Tet4 — derives
+// Dim=2), Hex8 (NumNodes=8, Dim=3), Tri3 / Tet4 — derives
 // from a specific instantiation. ElementBase owns the shape-typed
 // storage and provides shape-independent behaviour exposed through the
 // non-templated Element interface.

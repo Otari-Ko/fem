@@ -8,7 +8,7 @@
 
 Документ носит концептуально-планирующий характер. На момент написания
 солвер реализует чистое `a = (fExt − fInt)/M` **без демпфирующего члена**;
-плотность живёт на `Mesh` (см. CLAUDE.md, "Material Ownership"), убрана из
+плотность живёт на `Mesh` (см. [заметки по разработке](development_notes.md#элементы-и-материалы)), убрана из
 `MaterialModel`. Связанная установка пользователя — uniform nodal mass —
 зафиксирована в [memory: project_mass_policy_intent](../memory/project_mass_policy_intent.md).
 

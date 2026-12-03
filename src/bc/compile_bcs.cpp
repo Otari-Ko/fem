@@ -58,18 +58,11 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 		}
 	}
 
-	// Pressure BCs — one PressureLoad per facet in the named facet set. The
-	// surface quadrature is hard-coded to 1-pt integration (line 1-pt for
-	// 2D meshes, quad 1-pt for 3D meshes). Reasoning: with constant
-	// pressure on a flat or near-flat surface the integrand p * N_A *
-	// n_outward * w is linear in the face's parametric coordinates, so the
-	// 1-pt rule is exact. If a future use case (non-flat surface, nodal
-	// pressure interpolation) wants more, the entry-point that compiles a
-	// PressureBc is here — extend with a per-BC quadrature spec. This
-	// matches the volume-element default for explicit time integration.
+	// Use a single integration point on each parent surface domain.
 	const Quadrature surfaceQuad = (dim == 2)
 		? quadratureLine1Pt()
 		: quadratureQuad1Pt();
+	const Quadrature surfaceTri = quadratureTri1Pt();
 
 	const auto& elements = mesh.elements();
 	for (const auto& p : spec.pressure) {
@@ -95,7 +88,8 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 
 			PressureLoad load;
 			load.surface = parent.makeSurfaceElement(
-				f.localFaceId, surfaceQuad);
+				f.localFaceId,
+				dim == 3 && parent.numNodes() == 4 ? surfaceTri : surfaceQuad);
 			if (amp != nullptr) {
 				load.pressureAtTime = [base, amp](double t) {
 					return base * amp->evaluate(t);
