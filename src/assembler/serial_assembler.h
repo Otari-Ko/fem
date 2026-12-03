@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "assembler/assembler.h"
 
 // Single-threaded Assembler: iterates over elements sequentially and
@@ -10,6 +12,9 @@
 // affecting callers.
 class SerialAssembler : public Assembler {
 public:
+	SerialAssembler() = default;
+	explicit SerialAssembler(std::optional<double> nodeMass);
+
 	// Serial loop: for each element, compute the local contribution and
 	// scatter it into fInt.
 	void assembleInternalForce(Mesh& mesh, double dt, VectorXd& fInt) override;
@@ -26,4 +31,7 @@ public:
 		double t,
 		const std::vector<PressureLoad>& loads,
 		VectorXd& fExt) override;
+
+private:
+	std::optional<double> nodeMass_;
 };

@@ -100,11 +100,97 @@ void checkFourNodeClassIn3D()
 	}
 }
 
+Mesh cubeMesh(double faceNodeY = 0.5)
+{
+	VectorXd coords(81);
+	for (int node = 0; node < 27; ++node) {
+		coords.segment<3>(3 * node) = Vector3d(node % 3, node / 3 % 3, node / 9) / 2.0;
+	}
+	coords(3 * 14 + 1) = faceNodeY;
+	std::vector<std::unique_ptr<Element>> elements;
+	for (int k : {0, 9}) {
+		for (int j : {0, 3}) {
+			for (int i : {0, 1}) {
+				const int n = i + j + k;
+				elements.push_back(std::make_unique<Hex8>(
+					std::array{n, n + 1, n + 4, n + 3, n + 9, n + 10, n + 13, n + 12},
+					quadratureHex2x2x2()));
+			}
+		}
+	}
+	return Mesh(3, std::move(coords), std::move(elements),
+		std::make_shared<NeoHookean>(1.0, 2.0), 1.0);
+}
+
+void checkAutomatic3DLinks()
+{
+	const auto spec = parseBoundarySpecFromJsonString(R"({
+		"amplitudes": { "load": { "type": "sine", "omega": 1.0, "phase": 0.0, "amp": 1.0 } },
+		"boundary": [
+			{ "kind": "periodic", "H": [[0.05, 0.1, 0.03], [0, 0, 0.04], [0.02, 0, 0]],
+			  "amplitude": "load" }
+		]
+	})");
+	Mesh mesh = cubeMesh();
+	auto bcs = compileBoundarySpec(spec, mesh, ProblemType::ThreeDimensional);
+	std::array<int, 9> classCounts{};
+	for (const auto& group : bcs.periodicClasses) {
+		require(group.dependentNodes.size() < classCounts.size() - 1, "Invalid 3D class size");
+		++classCounts[group.dependentNodes.size() + 1];
+		if (group.dependentNodes.size() == 7) {
+			require(group.anchored && group.referenceNode == 0, "Minimum corner must be anchored");
+		} else {
+			require(!group.anchored, "Face and edge classes must be free");
+		}
+	}
+	require(classCounts[2] == 3 && classCounts[4] == 3 && classCounts[8] == 1,
+		"Expected face, edge and corner classes of a 2-by-2-by-2 cube");
+
+	Matrix3d h;
+	h << 0.05, 0.1, 0.03, 0, 0, 0.04, 0.02, 0, 0;
+	SerialAssembler assembler;
+	VectorXd assembledMass;
+	assembler.assembleLumpedMass(mesh, assembledMass);
+	require(assembledMass.maxCoeff() > assembledMass.minCoeff(), "Cube has unequal assembled masses");
+	VectorXd uniformMass;
+	SerialAssembler uniformAssembler(0.125);
+	uniformAssembler.assembleLumpedMass(mesh, uniformMass);
+	require(uniformMass.isApprox(VectorXd::Constant(mesh.numDofs(), 0.125), 1e-12),
+		"Prescribed nodal mass must fill every diagonal entry");
+	ExplicitCDSolver solver(mesh, assembler, std::move(bcs), {0.01, 0.05});
+	solver.addObserver(std::make_shared<LambdaObserver>([&](int, double t, const StepContext& ctx) {
+		require(ctx.mesh.u().head<3>().isZero(), "3D anchor displacement");
+		const std::array strides{1, 3, 9};
+		for (int axis = 0; axis < 3; ++axis) {
+			for (int node = 0; node < 27; ++node) {
+				if ((node / strides[axis]) % 3 == 0) {
+					const int opposite = node + 2 * strides[axis];
+					const Vector3d difference = ctx.mesh.u().segment<3>(3 * opposite)
+						- ctx.mesh.u().segment<3>(3 * node);
+					require((difference - std::sin(t) * h.col(axis)).isZero(1e-12),
+						"Periodic displacement difference on a 3D face");
+				}
+			}
+		}
+	}));
+	solver.run();
+
+	bool rejected = false;
+	try {
+		Mesh mismatch = cubeMesh(0.52);
+		compileBoundarySpec(spec, mismatch, ProblemType::ThreeDimensional);
+	} catch (const std::invalid_argument&) {
+		rejected = true;
+	}
+	require(rejected, "Mismatched 3D face nodes must be rejected");
+}
+
 } // namespace
 
 int main()
 {
 	checkFourNodeClassIn3D();
+	checkAutomatic3DLinks();
 	const auto spec = parseBoundarySpecFromJsonString(R"({
 		"amplitudes": {
 			"load": { "type": "sine", "omega": 1.0, "phase": 1.0, "amp": 1.0 }

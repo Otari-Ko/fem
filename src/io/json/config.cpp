@@ -149,9 +149,17 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 	cfg.problemTypeName = j.at("problem_type").get<std::string>();
 	cfg.problemType     = parseProblemType(cfg.problemTypeName);
 
-	cfg.density = j.at("density").get<double>();
-	if (!(cfg.density > 0.0)) {
-		throw std::invalid_argument("mesh.density must be positive");
+	if (j.contains("density")) {
+		cfg.density = j.at("density").get<double>();
+		if (!std::isfinite(*cfg.density) || *cfg.density <= 0.0) {
+			throw std::invalid_argument("mesh.density must be positive and finite");
+		}
+	}
+	if (j.contains("node_mass")) {
+		cfg.nodeMass = j.at("node_mass").get<double>();
+	}
+	if (!cfg.density && !cfg.nodeMass) {
+		throw std::invalid_argument("mesh requires density or node_mass");
 	}
 
 	const auto& jInt = j.at("default_integration");

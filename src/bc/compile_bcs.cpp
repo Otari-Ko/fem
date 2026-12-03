@@ -1,28 +1,102 @@
 #include "bc/compile_bcs.h"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <map>
 #include <numeric>
+#include <set>
 #include <stdexcept>
 #include <utility>
 
 #include "element/element.h"
+#include "element/hex8.h"
+#include "element/tet4.h"
 #include "quadrature/quadrature_rules.h"
 
 namespace {
 
+using ReferenceCoordinates = Eigen::Map<const MatrixXd>;
+using FacePartition = std::set<std::vector<int>>;
+
+std::array<FacePartition, 6> collectOuterFaces(const Mesh& mesh,
+	const ReferenceCoordinates& x, const VectorXd& min, const VectorXd& max, double tol)
+{
+	std::array<FacePartition, 6> partitions;
+	for (const auto& element : mesh.elements()) {
+		const auto& nodes = element->nodeIds();
+		const auto addFaces = [&](const auto& faceTable) {
+			for (const auto& face : faceTable) {
+				for (int axis = 0; axis < 3; ++axis) {
+					for (int side = 0; side < 2; ++side) {
+						const double plane = side == 0 ? min[axis] : max[axis];
+						if (!std::all_of(face.begin(), face.end(), [&](int localNode) {
+							return std::abs(x(axis, nodes[localNode]) - plane) <= tol;
+						})) {
+							continue;
+						}
+						std::vector<int> faceNodes;
+						for (int localNode : face) {
+							faceNodes.push_back(nodes[localNode]);
+						}
+						std::sort(faceNodes.begin(), faceNodes.end());
+						const auto inserted = partitions[2 * axis + side].insert(std::move(faceNodes));
+						if (!inserted.second) {
+							throw std::invalid_argument("Periodic BC found a repeated face on an outer plane");
+						}
+					}
+				}
+			}
+		};
+		if (element->numNodes() == 4) {
+			addFaces(Tet4::FACE_NODES);
+		} else if (element->numNodes() == 8) {
+			addFaces(Hex8::FACE_NODES);
+		} else {
+			throw std::invalid_argument("Periodic BC in 3D requires Tet4 or Hex8 elements");
+		}
+	}
+	return partitions;
+}
+
+void checkFacePartitions(const FacePartition& minus, const FacePartition& plus,
+	const std::vector<int>& matches, std::size_t nodeCount, const std::string& axis)
+{
+	std::set<int> coveredNodes;
+	if (minus.empty() || minus.size() != plus.size()) {
+		throw std::invalid_argument("Periodic BC requires matching face partitions along " + axis);
+	}
+	for (const auto& nodes : minus) {
+		std::vector<int> translated;
+		for (int node : nodes) {
+			translated.push_back(matches[node]);
+			coveredNodes.insert(node);
+		}
+		std::sort(translated.begin(), translated.end());
+		if (!plus.contains(translated)) {
+			throw std::invalid_argument("Periodic BC found different face connectivity along " + axis);
+		}
+	}
+	if (coveredNodes.size() != nodeCount) {
+		throw std::invalid_argument("Periodic BC found nodes without a boundary face along " + axis);
+	}
+}
+
 void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 	const Mesh& mesh, BoundaryConditions& bcs)
 {
-	const Eigen::Map<const Eigen::Matrix<double, 2, Eigen::Dynamic>> x(
-		mesh.X0().data(), 2, mesh.numNodes());
+	const int dim = mesh.dim();
+	const ReferenceCoordinates x(mesh.X0().data(), dim, mesh.numNodes());
+	if (periodic.H.rows() != dim || periodic.H.cols() != dim) {
+		throw std::invalid_argument("Periodic BC requires H to match the mesh dimension");
+	}
 	if (x.cols() == 0 || !x.allFinite() || !periodic.H.allFinite()) {
 		throw std::invalid_argument("Periodic BC requires finite coordinates and H");
 	}
-	const Vector2d min = x.rowwise().minCoeff();
-	const Vector2d max = x.rowwise().maxCoeff();
-	const Vector2d width = max - min;
+	const VectorXd min = x.rowwise().minCoeff();
+	const VectorXd max = x.rowwise().maxCoeff();
+	const VectorXd width = max - min;
 	const double tol = periodic.tolerance.value_or(1e-8 * width.maxCoeff());
 	if (!width.allFinite() || !std::isfinite(tol) || tol <= 0.0
 		|| tol >= 0.5 * width.minCoeff()) {
@@ -52,17 +126,22 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 		throw std::invalid_argument("Periodic BC requires a lower-left corner node");
 	}
 
-	// Outer sides must be covered by actual mesh boundary edges.
+	// Outer sides must be covered by a corresponding partition of mesh facets.
 	std::map<std::pair<int, int>, int> edgeCounts;
-	for (const auto& element : mesh.elements()) {
-		const auto& nodes = element->nodeIds();
-		for (std::size_t i = 0; i < nodes.size(); ++i) {
-			++edgeCounts[std::minmax(nodes[i], nodes[(i + 1) % nodes.size()])];
+	std::array<FacePartition, 6> facePartitions;
+	if (dim == 2) {
+		for (const auto& element : mesh.elements()) {
+			const auto& nodes = element->nodeIds();
+			for (std::size_t i = 0; i < nodes.size(); ++i) {
+				++edgeCounts[std::minmax(nodes[i], nodes[(i + 1) % nodes.size()])];
+			}
 		}
+	} else {
+		facePartitions = collectOuterFaces(mesh, x, min, max, tol);
 	}
-	for (int axis = 0; axis < 2; ++axis) {
-		const int tangent = 1 - axis;
-		const std::string side = axis == 0 ? "x" : "y";
+	for (int axis = 0; axis < dim; ++axis) {
+		const int tangent = (axis + 1) % dim;
+		const std::string side(1, "xyz"[axis]);
 		std::vector<int> sides[2];
 		for (int face = 0; face < 2; ++face) {
 			const double plane = face == 0 ? min[axis] : max[axis];
@@ -75,6 +154,9 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 			std::sort(nodes.begin(), nodes.end(), [&](int a, int b) {
 				return x(tangent, a) < x(tangent, b);
 			});
+			if (dim == 3) {
+				continue;
+			}
 			if (nodes.size() < 2 || x(tangent, nodes.front()) - min[tangent] > tol
 				|| max[tangent] - x(tangent, nodes.back()) > tol) {
 				throw std::invalid_argument("Periodic BC requires a complete rectangular side along " + side);
@@ -91,21 +173,38 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 		if (minus.size() != plus.size()) {
 			throw std::invalid_argument("Periodic BC found different node counts on opposite " + side + " sides");
 		}
-		for (std::size_t i = 0; i < minus.size(); ++i) {
-			const double target = x(tangent, minus[i]);
-			const double match = x(tangent, plus[i]);
-			if (std::abs(match - target) > tol
-				|| (i > 0 && (std::abs(x(tangent, plus[i - 1]) - target) <= tol
-					|| std::abs(x(tangent, minus[i - 1]) - match) <= tol))
-				|| (i + 1 < minus.size() && (std::abs(x(tangent, plus[i + 1]) - target) <= tol
-					|| std::abs(x(tangent, minus[i + 1]) - match) <= tol))
-				|| std::abs(x(axis, plus[i]) - x(axis, minus[i]) - width[axis]) > tol) {
-				throw std::invalid_argument("Periodic BC has no unique translated match on "
-					+ side + " for node " + std::to_string(minus[i]));
+		std::vector<int> matches(mesh.numNodes(), -1);
+		std::vector<bool> matched(mesh.numNodes(), false);
+		for (int node : minus) {
+			const double target = x(tangent, node);
+			const auto first = std::lower_bound(plus.begin(), plus.end(), target - tol,
+				[&](int candidate, double lower) { return x(tangent, candidate) < lower; });
+			int match = -1;
+			for (auto it = first; it != plus.end() && x(tangent, *it) <= target + tol; ++it) {
+				Vector3d mismatch = Vector3d::Zero();
+				mismatch.head(dim) = x.col(*it) - x.col(node);
+				mismatch[axis] -= width[axis];
+				if (mismatch.cwiseAbs().maxCoeff() <= tol) {
+					if (match >= 0) {
+						throw std::invalid_argument("Periodic BC has ambiguous translated matches on "
+							+ side + " for node " + std::to_string(node));
+					}
+					match = *it;
+				}
 			}
-			parent[root(plus[i])] = root(minus[i]);
-			linked[minus[i]] = true;
-			linked[plus[i]] = true;
+			if (match < 0 || matched[match]) {
+				throw std::invalid_argument("Periodic BC has no unique translated match on "
+					+ side + " for node " + std::to_string(node));
+			}
+			matches[node] = match;
+			matched[match] = true;
+			parent[root(match)] = root(node);
+			linked[node] = true;
+			linked[match] = true;
+		}
+		if (dim == 3) {
+			checkFacePartitions(facePartitions[2 * axis], facePartitions[2 * axis + 1],
+				matches, minus.size(), side);
 		}
 	}
 
@@ -119,20 +218,42 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 		BoundaryConditions::PeriodicClass group;
 		group.anchored = representative == root(anchor);
 		group.referenceNode = group.anchored ? anchor : nodes.front();
+		int classAxes = -1;
+		std::set<int> classSides;
 		for (int node : nodes) {
+			int axes = 0;
+			int upper = 0;
+			for (int axis = 0; axis < dim; ++axis) {
+				if (std::abs(x(axis, node) - max[axis]) <= tol) {
+					upper |= 1 << axis;
+				}
+				if ((upper & (1 << axis)) || std::abs(x(axis, node) - min[axis]) <= tol) {
+					axes |= 1 << axis;
+				}
+			}
+			if ((classAxes >= 0 && axes != classAxes) || !classSides.insert(upper).second) {
+				throw std::invalid_argument("Periodic BC found inconsistent edge or corner links at node "
+					+ std::to_string(node));
+			}
+			classAxes = axes;
 			if (node != group.referenceNode) {
 				Vector3d offset = Vector3d::Zero();
-				offset.head<2>() = x.col(node) - x.col(group.referenceNode);
+				offset.head(dim) = x.col(node) - x.col(group.referenceNode);
 				group.dependentNodes.push_back(node);
 				group.referenceOffsets.push_back(offset);
 			}
 		}
+		if (nodes.size() != (std::size_t{1} << std::popcount(static_cast<unsigned>(classAxes)))
+			|| (group.anchored && nodes.size() != (std::size_t{1} << dim))) {
+			throw std::invalid_argument("Periodic BC found an incomplete class at node "
+				+ std::to_string(group.referenceNode));
+		}
 		bcs.periodicClasses.push_back(std::move(group));
 	}
 	const auto checkDirichlet = [&](int dof) {
-		if (linked[dof / 2]) {
+		if (linked[dof / dim]) {
 			throw std::invalid_argument("Periodic BC conflicts with Dirichlet at node "
-				+ std::to_string(dof / 2));
+				+ std::to_string(dof / dim));
 		}
 	};
 	for (int dof : bcs.fixedDofs) {
@@ -145,10 +266,10 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 	if (amplitude == nullptr) {
 		throw std::invalid_argument("Periodic BC requires a named amplitude");
 	}
-	bcs.FMacro = [amplitude, h = periodic.H](double t) {
-		Matrix3d FMacro = Matrix3d::Identity();
-		FMacro.topLeftCorner<2, 2>() += amplitude->evaluate(t) * h;
-		return FMacro;
+	Matrix3d h = Matrix3d::Zero();
+	h.topLeftCorner(dim, dim) = periodic.H;
+	bcs.FMacro = [amplitude, h](double t) -> Matrix3d {
+		return Matrix3d::Identity() + amplitude->evaluate(t) * h;
 	};
 }
 
@@ -208,8 +329,9 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 	}
 
 	if (spec.periodic) {
-		if (dim != 2 || problemType != ProblemType::PlaneStrain) {
-			throw std::invalid_argument("Periodic BC is supported only in plane strain");
+		if ((dim != 2 || problemType != ProblemType::PlaneStrain)
+			&& (dim != 3 || problemType != ProblemType::ThreeDimensional)) {
+			throw std::invalid_argument("Periodic BC is supported in plane strain and 3D");
 		}
 		compilePeriodic(*spec.periodic, spec, mesh, bcs);
 	}

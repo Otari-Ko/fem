@@ -176,14 +176,16 @@ BoundarySpec parseBoundarySpecFromJsonString(const std::string& jsonText)
 			}
 			PeriodicBc periodic;
 			const auto& h = bc.at("H");
-			if (!h.is_array() || h.size() != 2) {
-				throw std::invalid_argument("BoundarySpec JSON: periodic H must be a 2 by 2 matrix");
+			if (!h.is_array() || (h.size() != 2 && h.size() != 3)) {
+				throw std::invalid_argument("BoundarySpec JSON: periodic H must be a 2 by 2 or 3 by 3 matrix");
 			}
-			for (int row = 0; row < 2; ++row) {
-				if (!h[row].is_array() || h[row].size() != 2) {
-					throw std::invalid_argument("BoundarySpec JSON: periodic H must be a 2 by 2 matrix");
+			const int dim = static_cast<int>(h.size());
+			periodic.H.resize(dim, dim);
+			for (int row = 0; row < dim; ++row) {
+				if (!h[row].is_array() || h[row].size() != h.size()) {
+					throw std::invalid_argument("BoundarySpec JSON: periodic H must be square");
 				}
-				for (int col = 0; col < 2; ++col) {
+				for (int col = 0; col < dim; ++col) {
 					periodic.H(row, col) = h[row][col].get<double>();
 				}
 			}

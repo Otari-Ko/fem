@@ -33,6 +33,7 @@
 //
 // The returned BoundaryConditions captures pointers into the spec's amplitude
 // curves: callers MUST keep the BoundarySpec alive for at least as long as
-// the solver runs. A periodic spec requires an explicit PlaneStrain problem type.
+// the solver runs. Periodicity requires an explicit PlaneStrain or
+// ThreeDimensional problem type.
 BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mesh,
 	std::optional<ProblemType> problemType = std::nullopt);

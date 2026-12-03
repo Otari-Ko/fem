@@ -183,15 +183,17 @@ int main(int argc, char** argv)
 		std::cout << std::format(
 			"[fem_run] mesh:      {}\n"
 			"[fem_run]   nodes={}  elements={}  dim={}  problem={}\n"
-			"[fem_run]   density={:.3e}  integration={}  hourglass={:.3e}\n",
+			"[fem_run]   integration={}  hourglass={:.3e}\n",
 			cfg.mesh.path.string(),
 			mesh.numNodes(),
 			mesh.numElements(),
 			mesh.dim(),
 			cfg.mesh.problemTypeName,
-			cfg.mesh.density,
 			cfg.mesh.integrationRule,
 			cfg.mesh.hourglassStiffness);
+		if (cfg.mesh.density && !cfg.mesh.nodeMass) {
+			std::cout << std::format("[fem_run]   density={:.3e}\n", *cfg.mesh.density);
+		}
 
 		// ---------------------------------------------------------------------
 		// Step 4b. Material-axis orientation (anisotropy).
@@ -275,7 +277,10 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Step 7. Wire the assembler, solver, and writer.
 		// ---------------------------------------------------------------------
-		SerialAssembler assembler;
+		SerialAssembler assembler(cfg.mesh.nodeMass);
+		if (cfg.mesh.nodeMass) {
+			std::cout << std::format("[fem_run] mass:      {:.6e} per node\n", *cfg.mesh.nodeMass);
+		}
 		ExplicitCDSolver solver(mesh, assembler, std::move(bcs), ts);
 
 		VtkWriter writer(cfg.output.directory.string(), cfg.output.stem);

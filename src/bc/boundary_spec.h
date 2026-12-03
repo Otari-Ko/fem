@@ -61,7 +61,7 @@ struct NodalForceBc {
 };
 
 struct PeriodicBc {
-	Matrix2d H = Matrix2d::Zero();
+	MatrixXd H = Matrix2d::Zero();
 	std::string amplitudeName;
 	std::optional<double> tolerance;
 };
