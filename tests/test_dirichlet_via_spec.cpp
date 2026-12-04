@@ -27,6 +27,7 @@
 #include "bc/compile_bcs.h"
 #include "core/types.h"
 #include "element/quad4.h"
+#include "io/bc_json.h"
 #include "material/neo_hookean.h"
 #include "mesh/mesh.h"
 #include "quadrature/quadrature_rules.h"
@@ -60,6 +61,25 @@ int main()
 	mesh.addNodeSet("right",     {1, 2});      // right face, x = 1
 	mesh.addNodeSet("bottom",    {0, 1});      // bottom face, y = 0
 	mesh.addNodeSet("top",       {2, 3});      // top face,    y = 1
+
+	// An offset and a non-unit length make the reference-coordinate factor
+	// distinguishable from either a constant or unnormalised y.
+	{
+		const auto spatialSpec = parseBoundarySpecFromJsonString(R"({
+			"amplitudes": {"ramp": {"type": "ramp", "t0": 0, "t1": 1, "v0": 0, "v1": 1}},
+			"boundary": [{"kind": "dirichlet", "group": "right", "fix": ["x"],
+			              "value": 0.02, "amplitude": "ramp",
+			              "coordinate_scale": {"axis": "y", "origin": -1, "length": 2}}]
+		})");
+		const auto spatialBcs = compileBoundarySpec(spatialSpec, mesh);
+		const auto& disp = spatialBcs.prescribedDisp;
+		if (disp.size() != 2 || disp[0].dof != 2 || disp[1].dof != 4
+			|| std::abs(disp[0].displacement(0.5) - 0.005) > 1e-12
+			|| std::abs(disp[1].displacement(0.5) - 0.01) > 1e-12) {
+			std::printf("FAIL: coordinate-dependent Dirichlet displacement\n");
+			return EXIT_FAILURE;
+		}
+	}
 
 	// Time stepping: same as the legacy test (kinematically prescribed run,
 	// CFL is not the binding constraint here).
