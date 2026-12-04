@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -12,8 +13,10 @@
 
 // Sorted unique physical-group names at the problem's volume dimension
 // (2 for planar/axisymmetric, 3 for three-dimensional). Reject dim mismatch.
+// Optionally report names without any volume elements in emptyGroups.
 std::vector<std::string> readGmshVolumeGroupNames(
-	const std::string& path, ProblemType problemType);
+	const std::string& path, ProblemType problemType,
+	std::set<std::string>* emptyGroups = nullptr);
 
 // Read a Gmsh ASCII .msh file (format version 4.x) and return a fully
 // populated Mesh.
@@ -63,7 +66,7 @@ Mesh readGmshMesh(
 // a PhysicalGroup name byte-for-byte — that name match IS the binding.
 //
 // Validation (all are runtime_errors with a clear message):
-//   * Every Gmsh volume PhysicalGroup must find a material in the map.
+//   * Every meshed Gmsh volume PhysicalGroup must find a material in the map.
 //   * Every entry in the map must match some volume PhysicalGroup.
 //   * Every volume element must belong to some volume PhysicalGroup.
 //

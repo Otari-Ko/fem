@@ -72,12 +72,11 @@ protected:
 
 		gaussPoints_.reserve(quadrature.points.size());
 		for (const auto& p : quadrature.points) {
-			SurfaceGaussPoint gp;
+			auto& gp = gaussPoints_.emplace_back();
 			gp.xi     = p.xi;
 			gp.weight = p.weight;
 			// N and dNdxi are filled by initializeShapeCache from the
 			// derived class's evaluateShape().
-			gaussPoints_.push_back(gp);
 		}
 	}
 

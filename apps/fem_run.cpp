@@ -76,6 +76,7 @@
 #include <iostream>
 #include <map>
 #include <memory>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -106,7 +107,7 @@ namespace {
 // orientation file, every group. Throws listing all binding problems.
 std::map<std::string, const MaterialEntry*> resolveMaterialGroups(
 	const std::vector<MaterialEntry>& materials,
-	const std::vector<std::string>& groups)
+	const std::vector<std::string>& groups, const std::set<std::string>& emptyGroups)
 {
 	const bool soleFile = materials.size() == 1 && !materials.front().groups
 		&& !materials.front().grainOrientations.empty();
@@ -125,6 +126,8 @@ std::map<std::string, const MaterialEntry*> resolveMaterialGroups(
 			for (const auto& group : groups) {
 				if (prefix ? !group.starts_with(stem) : group != stem) continue;
 				matched = true;
+				if (emptyGroups.contains(group) && !material.grainOrientations.empty()
+					&& !material.grainOrientations.contains(group)) continue;
 				const auto [it, inserted] = owners.emplace(group, &material);
 				if (!inserted && it->second != &material) {
 					errors.push_back(std::format(
@@ -139,7 +142,7 @@ std::map<std::string, const MaterialEntry*> resolveMaterialGroups(
 		}
 	}
 	for (const auto& group : groups) {
-		if (!owners.contains(group)) {
+		if (!emptyGroups.contains(group) && !owners.contains(group)) {
 			errors.push_back(std::format("group '{}' has no material", group));
 		}
 	}
@@ -240,8 +243,9 @@ int main(int argc, char** argv)
 		// Region name → owning entry; empty selects the single-material path.
 		std::map<std::string, const MaterialEntry*> regions;
 		if (strictGroups) {
-			regions = resolveMaterialGroups(cfg.materials,
-				readGmshVolumeGroupNames(cfg.mesh.path.string(), cfg.mesh.problemType));
+			std::set<std::string> emptyGroups;
+			const auto names = readGmshVolumeGroupNames(cfg.mesh.path.string(), cfg.mesh.problemType, &emptyGroups);
+			regions = resolveMaterialGroups(cfg.materials, names, emptyGroups);
 		} else if (cfg.materials.size() > 1) {
 			for (const auto& e : cfg.materials) regions.emplace(e.name, &e);
 		}

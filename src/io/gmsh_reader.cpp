@@ -362,6 +362,18 @@ ParsedMsh parseGmshFile(const std::string& path) {
 	return out;
 }
 
+// A name in $PhysicalNames may survive export with no meshed entity.
+std::unordered_set<int> meshedVolumeGroupTags(const ParsedMsh& m) {
+	std::unordered_set<int> entities;
+	for (const auto& cell : m.volElems) entities.insert(cell.entityTag);
+	std::unordered_set<int> tags;
+	for (int entity : entities) {
+		const auto it = m.entityPhys.find({m.meshDim, entity});
+		if (it != m.entityPhys.end()) tags.insert(it->second.begin(), it->second.end());
+	}
+	return tags;
+}
+
 VectorXd buildX0(const std::vector<double>& coords, int meshDim) {
 	const int nNodes = static_cast<int>(coords.size() / 3);
 	VectorXd X0(meshDim * nNodes);
@@ -490,7 +502,7 @@ void registerPhysicalGroups(
 // gmsh entityTag to the volume-dimensional PhysicalGroup it sits on, and
 // then to the matching entry in `materialsByName`. Also performs full
 // coverage validation:
-//   * every volume PhysicalGroup must find a matching JSON material;
+//   * every meshed volume PhysicalGroup must find a matching JSON material;
 //   * every JSON material must match some volume PhysicalGroup;
 //   * every volume element must belong to some volume PhysicalGroup.
 // All violations throw std::runtime_error with the offending name(s).
@@ -519,10 +531,11 @@ MaterialBinding bindMaterialsByGroupName(
 	// volume entityTag -> PhysicalGroup name (built only from groups at
 	// pn.dim == m.meshDim — boundary groups are irrelevant for binding).
 	std::map<int, std::string> volEntityToGroupName;
-	std::map<std::string, bool> volGroupNames;  // value placeholder
+	const auto meshedTags = meshedVolumeGroupTags(m);
+	std::map<std::string, bool> volGroupNames;
 	for (const auto& pn : m.physNames) {
 		if (pn.dim != m.meshDim) continue;
-		volGroupNames[pn.name] = true;
+		volGroupNames[pn.name] |= meshedTags.contains(pn.tag);
 		auto it = physToEntities.find({pn.dim, pn.tag});
 		if (it == physToEntities.end()) continue;
 		for (const auto& [eDim, eTag] : it->second) {
@@ -546,9 +559,9 @@ MaterialBinding bindMaterialsByGroupName(
 		regionNames.push_back(name);
 	}
 
-	// Coverage check (1): every volume PhysicalGroup needs a JSON entry.
-	for (const auto& [name, _] : volGroupNames) {
-		if (!nameToMatIdx.count(name)) {
+	// Coverage check (1): every meshed volume PhysicalGroup needs a JSON entry.
+	for (const auto& [name, meshed] : volGroupNames) {
+		if (meshed && !nameToMatIdx.count(name)) {
 			throw std::runtime_error(
 				"readGmshMesh: Gmsh PhysicalGroup '" + name
 				+ "' at volume dimension has no matching entry in JSON \"materials\"");
@@ -583,7 +596,7 @@ MaterialBinding bindMaterialsByGroupName(
 } // namespace
 
 std::vector<std::string> readGmshVolumeGroupNames(
-	const std::string& path, ProblemType problemType)
+	const std::string& path, ProblemType problemType, std::set<std::string>* emptyGroups)
 {
 	const ParsedMsh m = parseGmshFile(path);
 	const int dim = problemType == ProblemType::ThreeDimensional ? 3 : 2;
@@ -591,10 +604,20 @@ std::vector<std::string> readGmshVolumeGroupNames(
 		throw std::invalid_argument("readGmshVolumeGroupNames: problem dimension does not match mesh");
 	}
 	std::vector<std::string> names;
-	for (const auto& group : m.physNames)
-		if (group.dim == dim) names.push_back(group.name);
+	std::set<std::string> active;
+	const auto meshedTags = meshedVolumeGroupTags(m);
+	for (const auto& group : m.physNames) {
+		if (group.dim != dim) continue;
+		names.push_back(group.name);
+		if (meshedTags.contains(group.tag)) active.insert(group.name);
+	}
 	std::sort(names.begin(), names.end());
 	names.erase(std::unique(names.begin(), names.end()), names.end());
+	if (emptyGroups) {
+		emptyGroups->clear();
+		for (const auto& name : names)
+			if (!active.contains(name)) emptyGroups->insert(name);
+	}
 	return names;
 }
 

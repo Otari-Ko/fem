@@ -87,6 +87,41 @@ def main(binary, root):
                 assert math.isclose(result[key],expected,rel_tol=1e-12),(key,result)
         del c['mesh']['density']
         run('fitted-equality',c,['--check-stability'])
+        # Revolve two triangles in the r-z plane. Their distinct centroid
+        # radii give distinct volumes, and node 1 receives both mass shares.
+        tri = Path(tmp)/'ring.msh'
+        tri.write_text("""$MeshFormat
+4.1 0 8
+$EndMeshFormat
+$Nodes
+1 4 1 4
+2 1 0 4
+1
+2
+3
+4
+1 0 0
+2 0 0
+2 1 0
+1 1 0
+$EndNodes
+$Elements
+1 2 1 2
+2 1 2 2
+1 1 2 3
+2 1 3 4
+$EndElements
+""")
+        ring = copy.deepcopy(c)
+        ring['mesh'].update(path=str(tri), problem_type='axisymmetric')
+        h = 1 / (2 + math.sqrt(2))
+        density = 9 * (ring['time']['dt'] / h)**2
+        total = 3 * math.pi * density  # pi * (2**2 - 1**2) * 1
+        _, log = run('tri3-axisymmetric-mass',ring,['--inspect-mass','1'])
+        values = json.loads(log.split('nodal_mass ')[-1])
+        for key, expected in [('total',total),('node_mass',total/3),('minimum',4*total/27)]:
+            assert math.isclose(values[key],expected,rel_tol=1e-12),(key,values)
+        run('tri3-axisymmetric-fitted',ring)
         c['mesh']['node_mass'] = 1
         run('ambiguous-mass',c,['--inspect-mass'],'cannot be combined')
 
