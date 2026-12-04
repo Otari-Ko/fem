@@ -68,6 +68,9 @@ struct TimeStepping {
 
 	// End time of the simulation. Number of steps = ceil(tEnd / dt).
 	double tEnd;
+
+	// Mass-proportional damping coefficient in inverse time units.
+	double massDamping = 0.0;
 };
 
 // Central-difference explicit integration (Wood's variant — Wriggers

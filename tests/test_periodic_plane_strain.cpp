@@ -58,6 +58,28 @@ public:
 	}
 };
 
+void checkMassDamping()
+{
+	Mesh mesh = squareMesh();
+	mesh.v()(0) = 1.0;
+	TestAssembler assembler;
+	constexpr double dt = 0.1;
+	constexpr double damping = 2.0;
+	ExplicitCDSolver solver(mesh, assembler, {}, {dt, 0.3, damping});
+	double expectedDisplacement = 0.0;
+	solver.addObserver(std::make_shared<LambdaObserver>([&](int step, double, const StepContext& ctx) {
+		const double expectedVelocity = step == 0 ? 1.0 : 0.9 * std::pow(9.0 / 11.0, step - 1);
+		if (step != 0) {
+			expectedDisplacement += dt * expectedVelocity;
+		}
+		require(std::abs(ctx.mesh.u()(0) - expectedDisplacement) < 1e-12,
+			"Mass damping must dissipate free motion according to the central-difference update");
+		require(std::abs(ctx.mesh.v()(0) - expectedVelocity) < 1e-12,
+			"Damped velocity must match the displacement increment");
+	}));
+	solver.run();
+}
+
 void checkFourNodeClassIn3D()
 {
 	VectorXd coords(24);
@@ -189,6 +211,7 @@ void checkAutomatic3DLinks()
 
 int main()
 {
+	checkMassDamping();
 	checkFourNodeClassIn3D();
 	checkAutomatic3DLinks();
 	const auto spec = parseBoundarySpecFromJsonString(R"({

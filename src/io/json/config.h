@@ -93,6 +93,7 @@ struct MaterialEntry {
 struct TimeConfig {
 	double dt;
 	double tEnd;
+	double massDamping = 0.0;
 
 	// ceil(tEnd / dt) — convenience for the echo line and the snapshot
 	// scheduler. Computed by the parser so callers don't repeat the math.

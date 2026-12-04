@@ -210,6 +210,10 @@ TimeConfig parseTime(const json& j)
 	TimeConfig cfg;
 	cfg.dt    = j.at("dt")   .get<double>();
 	cfg.tEnd  = j.at("t_end").get<double>();
+	cfg.massDamping = j.value("mass_damping", 0.0);
+	if (!std::isfinite(cfg.massDamping) || cfg.massDamping < 0.0) {
+		throw std::invalid_argument("time.mass_damping must be nonnegative and finite");
+	}
 	if (!(cfg.dt > 0.0)) {
 		throw std::invalid_argument("time.dt must be positive");
 	}

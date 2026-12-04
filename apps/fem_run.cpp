@@ -263,10 +263,15 @@ int main(int argc, char** argv)
 		TimeStepping ts;
 		ts.dt   = cfg.time.dt;
 		ts.tEnd = cfg.time.tEnd;
+		ts.massDamping = cfg.time.massDamping;
 
 		std::cout << std::format(
 			"[fem_run] solver:    explicit-CD  dt={:.3e}  t_end={:.3f}  steps={}\n",
 			cfg.time.dt, cfg.time.tEnd, cfg.time.nSteps);
+		if (ts.massDamping > 0.0) {
+			std::cout << std::format("[fem_run] damping:   mass-proportional coefficient={:.6e}\n",
+				ts.massDamping);
+		}
 		std::cout << std::format(
 			"[fem_run] output:    {}/{}_*.vtu  every {} steps  fields={}\n",
 			cfg.output.directory.string(),
