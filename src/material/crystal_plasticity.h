@@ -27,6 +27,8 @@ public:
 	Matrix3d Fp = Matrix3d::Identity();
 	std::array<double, 2 * kNumSlipSystems> g{};
 	double A = 0.0;
+	// Enabled per point only in monitored solves.
+	int relaxationPoint = -1;
 };
 
 // Explicit FCC crystal plasticity with multiplicative F = Fe Fp.
@@ -53,6 +55,8 @@ public:
 
 	// Fresh point: Fp = I, g = tau0, A = odqvist = 0.
 	std::unique_ptr<MaterialState> createState() const override;
+
+const CrystalPlasticityParams& parameters() const { return params_; }
 
 private:
 	CrystalPlasticityParams params_;

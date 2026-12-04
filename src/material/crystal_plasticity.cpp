@@ -142,15 +142,28 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 	std::array<double, 2 * kNumSlipSystems> rate;
 	Matrix3d Lp = Matrix3d::Zero();
 	double totalRate = 0.0;
+	double inverseRelaxation = 0.0;
 	for (int direction = 0; direction < 2; ++direction) {
 		const double sign = direction == 0 ? 1.0 : -1.0;
 		for (int a = 0; a < kNumSlipSystems; ++a) {
 			const int alpha = direction * kNumSlipSystems + a;
 			const double phi = std::max(0.0, sign * resolved[a] - st.g[alpha]);
 			rate[alpha] = (std::pow(phi / st.g[alpha] + 1.0, params_.p) - 1.0) / params_.eta;
+			if (st.relaxationPoint >= 0 && phi > 0.0) {
+				// Local small-strain slip-rate tangent, summed over active systems.
+				const double ratio = 1.0 + phi / st.g[alpha];
+				const double slope = params_.p * std::pow(ratio, params_.p - 1.0)
+					/ (params_.eta * st.g[alpha]);
+				const double shear = std::max(params_.c44, 0.5 * (params_.c11 - params_.c12));
+				inverseRelaxation += slope * (shear + ratio * params_.h0 * std::max(1.0, params_.q));
+			}
 			Lp += (sign * rate[alpha]) * dyads[a];
 			totalRate += rate[alpha];
 		}
+	}
+	if (st.relaxationPoint >= 0 && (!std::isfinite(totalRate) || !std::isfinite(inverseRelaxation)
+		|| dt * inverseRelaxation > 1.0)) {
+		throw std::domain_error(std::format("RELAXATION point={} dt={} relaxation_time={}", st.relaxationPoint, dt, 1.0 / inverseRelaxation));
 	}
 	if (totalRate == 0.0) {
 		return computeStressPk2ndProbe(F, state);
@@ -158,6 +171,9 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 
 	// shortcut: the default Euler step drifts det(Fp), as in the Fortran law.
 	Matrix3d Fp = st.Fp + dt * Lp * st.Fp;
+	if (st.relaxationPoint >= 0 && (!Fp.allFinite() || !(Fp.determinant() > 0.0))) {
+		throw std::domain_error("RELAXATION invalid trial plastic deformation gradient");
+	}
 	if (params_.preservePlasticVolume) {
 		const double detFp = Fp.determinant();
 		if (!std::isfinite(detFp) || detFp <= 0.0) {
@@ -179,6 +195,10 @@ Matrix3d CrystalPlasticity::computeStressPk2nd(
 		const int a = alpha % kNumSlipSystems;
 		const double sameSystem = rate[a] + rate[a + kNumSlipSystems];
 		st.g[alpha] += dt * h * (params_.q * totalRate + (1.0 - params_.q) * sameSystem);
+	}
+	if (st.relaxationPoint >= 0 && (!std::isfinite(st.A) || !std::all_of(st.g.begin(), st.g.end(),
+		[](double g) { return std::isfinite(g) && g > 0; }))) {
+		throw std::domain_error("RELAXATION invalid slip history");
 	}
 	st.odqvist = st.A;
 	return computeStressPk2ndProbe(F, state);

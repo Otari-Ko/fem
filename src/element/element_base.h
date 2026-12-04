@@ -54,6 +54,9 @@ public:
 		return static_cast<int>(gaussPoints_.size());
 	}
 
+	MatrixXd referenceGradients(int gp) const final { return gaussPoints_.at(gp).dNdX(); }
+	VectorXd shapeValues(int gp) const final { return gaussPoints_.at(gp).N(); }
+
 	const std::vector<int>& nodeIds() const final { return nodeIds_; }
 
 	// Reference-config position of GP gpIdx — see Element header. Padded

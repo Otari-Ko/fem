@@ -139,6 +139,10 @@ public:
 	// rationale that keeps density out of MaterialModel entirely).
 	std::optional<double> density() const { return density_; }
 
+	// Original Gmsh tags for node-level diagnostic reports (solver order).
+	void setNodeTags(std::vector<int> tags);
+	std::optional<int> indexForNodeTag(int tag) const;
+
 	// Register / look up a named node set (used by Dirichlet and concentrated-
 	// force BCs). Names follow the Gmsh "physical group" convention but can be
 	// added programmatically too — the test suite uses this when no .msh file
@@ -182,6 +186,7 @@ private:
 
 	// Reference mass density. Single scalar — see density() accessor.
 	std::optional<double> density_;
+	std::vector<int> nodeTags_;
 
 	// Named groups, populated by mesh readers (Gmsh) or by tests directly.
 	// They are NOT used by the kinematic / constitutive pipeline — only by

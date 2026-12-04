@@ -426,6 +426,10 @@ void registerPhysicalGroups(
 	const ParsedMsh& m,
 	const std::map<std::vector<int>, std::pair<int, int>>& faceMap)
 {
+	std::vector<int> tags(mesh.numNodes());
+	for (const auto& [tag, index] : m.tagToIdx) tags[index] = tag;
+	mesh.setNodeTags(std::move(tags));
+
 	// (dim, physTag) -> ordered list of (entityDim, entityTag) carrying it.
 	std::map<std::pair<int, int>, std::vector<std::pair<int, int>>> physToEntities;
 	for (const auto& kv : m.entityPhys) {

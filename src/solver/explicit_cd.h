@@ -124,6 +124,7 @@ public:
 	void run();
 
 private:
+	void integrate();
 	// Mesh whose kinematic state is integrated in place.
 	Mesh& mesh_;
 

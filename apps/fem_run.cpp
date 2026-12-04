@@ -83,6 +83,7 @@
 #include <vector>
 
 #include "assembler/serial_assembler.h"
+#include "io/loading_check.h"
 #include "bc/boundary_spec.h"
 #include "bc/compile_bcs.h"
 #include "io/bc_json.h"
@@ -195,8 +196,10 @@ int main(int argc, char** argv)
 		// Step 1. Read the config path and optional boundary check mode.
 		// ---------------------------------------------------------------------
 		const bool checkingBoundaries = argc == 3 && std::string_view(argv[2]) == "--check-boundaries";
-		if (argc != 2 && !checkingBoundaries) {
-			std::cerr << std::format("usage: {} <config.json> [--check-boundaries]\n",
+		const bool checkingStability = argc == 3 && std::string_view(argv[2]) == "--check-stability";
+		const bool reportingMass = (argc == 3 || argc == 4) && std::string_view(argv[2]) == "--inspect-mass";
+		if (argc != 2 && !checkingBoundaries && !checkingStability && !reportingMass) {
+			std::cerr << std::format("usage: {} <config.json> [--check-boundaries | --check-stability | --inspect-mass [node-tag]]\n",
 				argc > 0 ? argv[0] : "fem_run");
 			return 2;
 		}
@@ -389,11 +392,41 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Step 7. Wire the assembler, solver, and writer.
 		// ---------------------------------------------------------------------
-		SerialAssembler assembler(cfg.mesh.nodeMass);
+		SerialAssembler plain(cfg.mesh.nodeMass);
+		std::unique_ptr<StabilityAssembler> monitored;
+		if (cfg.stability.enabled || cfg.mesh.massFromDt || reportingMass) {
+			auto options = cfg.stability;
+			if (reportingMass) options.enabled = false;
+			monitored = std::make_unique<StabilityAssembler>(mesh, options, ts.dt,
+				cfg.mesh.massFromDt, cfg.mesh.nodeMass, cfg.mesh.problemType);
+			if (reportingMass) {
+				const auto& m = monitored->masses();
+				nlohmann::json result{{"total", m.sum()/mesh.dim()}, {"minimum", m.minCoeff()}, {"maximum", m.maxCoeff()}};
+				if (argc == 4) {
+					const int tag = std::stoi(argv[3]);
+					if (auto index = mesh.indexForNodeTag(tag)) result["node_mass"] = m[*index * mesh.dim()];
+				}
+				std::cout << "[fem_run] nodal_mass " << result.dump() << '\n';
+				return 0;
+			}
+			const auto rise = checkLoadingHistory(cfg, bcSpec);
+			if (options.enabled && options.quasistatic && rise) monitored->checkLoadingTime(*rise);
+		}
+		if (checkingStability) {
+			if (!cfg.stability.enabled) throw std::invalid_argument("STABILITY checks are disabled");
+			std::cout << "[fem_run] STABILITY preflight passed\n";
+			return 0;
+		}
 		if (cfg.mesh.nodeMass) {
 			std::cout << std::format("[fem_run] mass:      {:.6e} per node\n", *cfg.mesh.nodeMass);
 		}
-		ExplicitCDSolver solver(mesh, assembler, std::move(bcs), ts);
+		ExplicitCDSolver solver(mesh, monitored ? static_cast<Assembler&>(*monitored) : plain, std::move(bcs), ts);
+		if (cfg.stability.enabled) solver.addObserver(std::make_shared<LambdaObserver>(
+			[](int step, double t, const StepContext& ctx) {
+				if (!ctx.mesh.u().allFinite() || !ctx.mesh.v().allFinite() || !ctx.mesh.a().allFinite()
+					|| !ctx.fInt.allFinite() || !ctx.fExt.allFinite())
+					throw std::domain_error(std::format("STABILITY STOP step={} t={} NONFINITE nodal state or forces", step,t));
+			}));
 
 		VtkWriter writer(cfg.output.directory.string(), cfg.output.stem);
 		for (auto& field : cfg.output.fields) {

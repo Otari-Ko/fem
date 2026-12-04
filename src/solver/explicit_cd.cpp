@@ -101,6 +101,20 @@ void ExplicitCDSolver::applyKinematicBCs()
 
 void ExplicitCDSolver::run()
 {
+	try {
+		integrate();
+	} catch (...) {
+		// Flush only previously accepted samples; preserve the stop diagnostic.
+		for (auto& obs : observers_) {
+			try { obs->finalize(); } catch (...) {}
+		}
+		throw;
+	}
+	for (auto& obs : observers_) obs->finalize();
+}
+
+void ExplicitCDSolver::integrate()
+{
 	const int nSteps = fixedStepCount(ts_.tEnd, ts_.dt);
 	VectorXd fInt;
 	VectorXd fExt;
@@ -218,6 +232,4 @@ void ExplicitCDSolver::run()
 
 		for (auto& obs : observers_) obs->onStep(step, t, ctx);
 	}
-
-	for (auto& obs : observers_) obs->finalize();
 }

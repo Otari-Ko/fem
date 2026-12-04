@@ -209,7 +209,13 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 	if (j.contains("node_mass")) {
 		cfg.nodeMass = j.at("node_mass").get<double>();
 	}
-	if (!cfg.density && !cfg.nodeMass) {
+	if (j.contains("mass_from_dt") && !j.at("mass_from_dt").is_boolean())
+		throw std::invalid_argument("mesh.mass_from_dt requires true or false");
+	cfg.massFromDt = j.value("mass_from_dt", false);
+	if (cfg.massFromDt && cfg.nodeMass) {
+		throw std::invalid_argument("mesh.mass_from_dt and mesh.node_mass cannot be combined");
+	}
+	if (!cfg.density && !cfg.nodeMass && !cfg.massFromDt) {
 		throw std::invalid_argument("mesh requires density or node_mass");
 	}
 
@@ -222,6 +228,8 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 		+ cfg.integrationRule + "'");
 	cfg.hourglassStiffness = jInt.value("hourglass", 0.0);
 
+	if (!std::isfinite(cfg.hourglassStiffness) || cfg.hourglassStiffness < 0)
+		throw std::invalid_argument("default_integration.hourglass must be finite and nonnegative");
 	if (!cfg.reducedIntegration && cfg.hourglassStiffness != 0.0) {
 		throw std::invalid_argument(
 			"default_integration.hourglass must be 0 when rule='full'");
@@ -457,6 +465,37 @@ RunConfig loadRunConfig(const fs::path& configPath)
 
 	cfg.mesh            = parseMesh    (j.at("mesh"),                 cfg.configDir);
 	cfg.materials       = parseMaterials(j.at("materials"),           cfg.configDir);
+	if (j.contains("stability")) {
+		const auto& checks = j.at("stability");
+		if (!checks.is_object()) throw std::invalid_argument("stability must be an object");
+		for (const auto& [key, value] : checks.items()) {
+			if (key == "enabled" || key == "courant" || key == "relaxation" || key == "hourglass"
+				|| key == "quasistatic" || key == "smooth_start") {
+				if (!value.is_boolean()) throw std::invalid_argument("stability." + key + " requires true or false");
+			} else if (key != "hourglass_limit" && key != "rise_time" && key != "travel_length"
+				&& key != "external_wave_modulus") {
+				throw std::invalid_argument("Unknown stability option: " + key);
+			}
+		}
+		auto& s = cfg.stability;
+		s.enabled = checks.value("enabled", true);
+		s.courant = checks.value("courant", true);
+		s.relaxation = checks.value("relaxation", true);
+		s.hourglass = checks.value("hourglass", true);
+		s.quasistatic = checks.value("quasistatic", true);
+		s.smoothStart = checks.value("smooth_start", true);
+		auto positive = [&](const char* key) -> std::optional<double> {
+			if (!checks.contains(key)) return {};
+			const auto& v = checks.at(key);
+			if (!v.is_number() || !std::isfinite(v.get<double>()) || !(v.get<double>() > 0))
+				throw std::invalid_argument(std::string("stability.") + key + " must be finite and positive");
+			return v.get<double>();
+		};
+		s.hourglassLimit = positive("hourglass_limit").value_or(0.1);
+		s.riseTime = positive("rise_time");
+		s.travelLength = positive("travel_length");
+		s.externalModulus = positive("external_wave_modulus");
+	}
 	cfg.boundarySection = j.at("boundary_conditions");  // raw, bc_json digests it
 	cfg.time            = parseTime    (j.at("time"));
 	cfg.output          = parseOutput  (j.at("output"), cfg.configDir);

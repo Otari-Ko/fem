@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 #include "core/types.h"
@@ -54,6 +55,14 @@ public:
 
 	// Number of integration points owned by this element.
 	virtual int numGaussPoints() const = 0;
+
+	// Reference shape gradients and weights at an integration point for diagnostics.
+	virtual MatrixXd referenceGradients(int) const {
+		throw std::logic_error("Element does not provide reference gradients for stability checks");
+	}
+	virtual VectorXd shapeValues(int) const {
+		throw std::logic_error("Element does not provide shape values for axisymmetric stability checks");
+	}
 
 	// Global node indices (size numNodes, in parent-space node order).
 	virtual const std::vector<int>& nodeIds() const = 0;

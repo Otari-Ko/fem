@@ -142,6 +142,8 @@ add_library(fem_core STATIC
 	src/mesh/mesh.cpp
 	src/assembler/serial_assembler.cpp
 	src/solver/explicit_cd.cpp
+	src/solver/stability.cpp
+	src/io/loading_check.cpp
 	src/io/vtk_writer.cpp
 	src/io/output_fields_standard.cpp
 	src/io/time_probe.cpp
@@ -181,6 +183,8 @@ add_test(NAME test_generated_mesh COMMAND test_generated_mesh
 
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+	add_test(NAME test_stability COMMAND ${Python3_EXECUTABLE}
+		${CMAKE_SOURCE_DIR}/tests/test_stability.py $<TARGET_FILE:fem_run> ${CMAKE_SOURCE_DIR})
 	add_test(NAME test_time_steps COMMAND ${Python3_EXECUTABLE}
 		${CMAKE_SOURCE_DIR}/tests/test_time_steps.py $<TARGET_FILE:fem_run>
 		${CMAKE_SOURCE_DIR}/examples/periodic_3d.json)

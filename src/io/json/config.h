@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "core/problem_type.h"
+#include "solver/stability.h"
 #include "io/output_field.h"
 #include "material/material_model.h"
 #include "material/material_orientation.h"
@@ -62,6 +63,7 @@ struct MeshConfig {
 	std::optional<double> density;
 	// If set, this mass is used at every node in place of element mass assembly.
 	std::optional<double> nodeMass;
+	bool massFromDt = false;
 
 	// true  ⇒ 1-point Gauss + hourglass control;
 	// false ⇒ 2x2 (Quad4) / 2x2x2 (Hex8) full integration.
@@ -187,6 +189,7 @@ struct RunConfig {
 	std::filesystem::path configDir;           // configPath.parent_path()
 
 	MeshConfig                  mesh;
+	StabilityOptions             stability;
 	std::vector<MaterialEntry>  materials;     // ≥ 1 entry; cardinality
 	                                            // policy enforced by caller
 	nlohmann::json              boundarySection; // raw, fed to bc_json

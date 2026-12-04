@@ -1,5 +1,6 @@
 #include "mesh/mesh.h"
 
+#include <algorithm>
 #include <cassert>
 #include <stdexcept>
 #include <utility>
@@ -122,4 +123,17 @@ const std::vector<Facet>& Mesh::facetSet(const std::string& name) const
 bool Mesh::hasFacetSet(const std::string& name) const
 {
 	return facetSets_.find(name) != facetSets_.end();
+}
+
+void Mesh::setNodeTags(std::vector<int> tags)
+{
+	if (std::ssize(tags) != numNodes()) throw std::invalid_argument("Mesh node tag count mismatch");
+	nodeTags_ = std::move(tags);
+}
+
+std::optional<int> Mesh::indexForNodeTag(int tag) const
+{
+	const auto it = std::find(nodeTags_.begin(), nodeTags_.end(), tag);
+	if (it == nodeTags_.end()) return {};
+	return static_cast<int>(it - nodeTags_.begin());
 }
