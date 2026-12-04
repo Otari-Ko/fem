@@ -113,8 +113,7 @@ struct TimeConfig {
 	double dt;
 	double tEnd;
 
-	// ceil(tEnd / dt) — convenience for the echo line and the snapshot
-	// scheduler. Computed by the parser so callers don't repeat the math.
+	// Number of full steps reported by the CLI and used by the integrator.
 	int    nSteps;
 
 	// Optional time.damping, finite and non-negative [1/time].

@@ -17,6 +17,7 @@
 #include "material/mct_adapter.h"
 #endif
 #include "material/neo_hookean.h"
+#include "solver/time_steps.h"
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -357,7 +358,7 @@ TimeConfig parseTime(const json& j)
 	if (cfg.damping > 0.0 && cfg.massDamping > 0.0) {
 		throw std::invalid_argument("Choose only one of time.damping and time.mass_damping");
 	}
-	cfg.nSteps = static_cast<int>(std::ceil(cfg.tEnd / cfg.dt));
+	cfg.nSteps = fixedStepCount(cfg.tEnd, cfg.dt);
 	return cfg;
 }
 

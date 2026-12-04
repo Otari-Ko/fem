@@ -1,4 +1,5 @@
 #include "solver/explicit_cd.h"
+#include "solver/time_steps.h"
 
 #include <cmath>
 #include <stdexcept>
@@ -100,6 +101,7 @@ void ExplicitCDSolver::applyKinematicBCs()
 
 void ExplicitCDSolver::run()
 {
+	const int nSteps = fixedStepCount(ts_.tEnd, ts_.dt);
 	VectorXd fInt;
 	VectorXd fExt;
 	VectorXd& u = mesh_.u();
@@ -161,7 +163,6 @@ void ExplicitCDSolver::run()
 	for (auto& obs : observers_) obs->onStep(0, 0.0, ctx);
 
 	double t = 0.0;
-	const int nSteps = static_cast<int>(std::ceil(ts_.tEnd / ts_.dt));
 	VectorXd aPrev;
 
 	for (int step = 1; step <= nSteps; ++step) {

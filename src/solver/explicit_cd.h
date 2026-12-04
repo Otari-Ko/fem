@@ -66,7 +66,7 @@ struct TimeStepping {
 	// condition (Wriggers 6.17-6.18): dt <= delta * h / c_L, delta in [0.2, 0.9].
 	double dt;
 
-	// End time of the simulation. Number of steps = ceil(tEnd / dt).
+	// Requested end time. fixedStepCount(tEnd, dt) determines the full steps.
 	double tEnd;
 
 	// Wood velocity corrector, mass-proportional damping [1/time].
