@@ -181,6 +181,9 @@ add_test(NAME test_generated_mesh COMMAND test_generated_mesh
 
 find_package(Python3 3.8 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
+	add_test(NAME test_check_boundaries COMMAND ${Python3_EXECUTABLE}
+		${CMAKE_SOURCE_DIR}/tests/test_check_boundaries.py $<TARGET_FILE:fem_run>
+		${CMAKE_SOURCE_DIR}/examples/periodic_3d.json)
 	add_test(NAME test_polycrystal_tools COMMAND ${Python3_EXECUTABLE}
 		${CMAKE_SOURCE_DIR}/tests/test_polycrystal_tools.py ${CMAKE_SOURCE_DIR}
 		$<TARGET_FILE:fem_run> $<TARGET_FILE:test_generated_mesh> ${CMAKE_CURRENT_BINARY_DIR})
