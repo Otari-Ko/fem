@@ -1,6 +1,7 @@
 // fem_run — single-file driver for the FEM solver.
 //
 // Usage:  fem_run <config.json>
+//         fem_run <config.json> --check-boundaries
 //
 // All JSON parsing is done up-front by loadRunConfig() in src/io/json/.
 // This file is meant to read like a guided tour of the solver pipeline:
@@ -77,6 +78,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -190,10 +192,11 @@ int main(int argc, char** argv)
 {
 	try {
 		// ---------------------------------------------------------------------
-		// Step 1. Parse argv: one positional arg, the JSON config path.
+		// Step 1. Read the config path and optional boundary check mode.
 		// ---------------------------------------------------------------------
-		if (argc != 2) {
-			std::cerr << std::format("usage: {} <config.json>\n",
+		const bool checkingBoundaries = argc == 3 && std::string_view(argv[2]) == "--check-boundaries";
+		if (argc != 2 && !checkingBoundaries) {
+			std::cerr << std::format("usage: {} <config.json> [--check-boundaries]\n",
 				argc > 0 ? argv[0] : "fem_run");
 			return 2;
 		}
@@ -362,6 +365,7 @@ int main(int argc, char** argv)
 				"[fem_run] BCs:       {} periodic node classes (one anchored)\n",
 				bcs.periodicClasses.size());
 		}
+		if (checkingBoundaries) return 0;
 
 		// ---------------------------------------------------------------------
 		// Step 6. Time stepping & output configuration echo.
