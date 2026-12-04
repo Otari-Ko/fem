@@ -1,4 +1,4 @@
-// Unit tests for the four AmplitudeCurve concrete types.
+// Unit tests for the built-in amplitude curves.
 //
 // Each curve is checked at the boundary points and at one or two interior
 // points. The tolerance is tight (1e-12) because everything reduces to a
@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -74,6 +76,27 @@ bool checkSine()
 	return true;
 }
 
+bool checkOneMinusCos()
+{
+	const double T = 0.004;
+	const OneMinusCosAmplitude curve(T);
+	constexpr double expected[] = {0.0, 1.0, 2.0, 1.0};
+	for (int i = 0; i <= 8; ++i) {
+		if (!nearEq(curve.evaluate(i * T / 4.0), expected[i % 4])) return false;
+	}
+	// Quadratic start: halving a small time reduces the amplitude fourfold.
+	const double small = curve.evaluate(T * 1e-9);
+	if (!(small > 0.0) || !nearEq(curve.evaluate(T * 2e-9) / small, 4.0)) return false;
+	for (double bad : {0.0, -T, std::numeric_limits<double>::infinity(),
+	                   std::numeric_limits<double>::quiet_NaN()}) {
+		try {
+			(void)OneMinusCosAmplitude(bad);
+			return false;
+		} catch (const std::invalid_argument&) {}
+	}
+	return true;
+}
+
 bool checkUser()
 {
 	// Sinusoidal pressure with (1 - cos) ramp-in envelope. Mirrors
@@ -130,10 +153,14 @@ int main()
 		std::printf("FAIL: UserAmplitude\n");
 		ok = false;
 	}
+	if (!checkOneMinusCos()) {
+		std::printf("FAIL: OneMinusCosAmplitude\n");
+		ok = false;
+	}
 
 	if (!ok) {
 		return EXIT_FAILURE;
 	}
-	std::printf("PASS: all five AmplitudeCurve types\n");
+	std::printf("PASS: amplitude curves\n");
 	return EXIT_SUCCESS;
 }

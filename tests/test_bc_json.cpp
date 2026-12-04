@@ -121,6 +121,23 @@ bool happyPath()
 	return true;
 }
 
+bool checkCosinePeriodJson()
+{
+	const auto spec = parseBoundarySpecFromJsonString(R"({
+		"amplitudes":{"smooth":{"type":"one_minus_cos","T":0.04}}, "boundary":[]
+	})");
+	const auto* curve = spec.findAmplitude("smooth");
+	if (!curve || !nearEq(curve->evaluate(0.02), 2.0)) return false;
+	for (const std::string fields : {"", R"(,"T":true)", R"(,"T":"1")", R"(,"T":0)", R"(,"T":-1)"}) {
+		try {
+			(void)parseBoundarySpecFromJsonString(
+				R"({"amplitudes":{"smooth":{"type":"one_minus_cos")" + fields + R"(}},"boundary":[]})");
+			return false;
+		} catch (const std::invalid_argument&) {}
+	}
+	return true;
+}
+
 bool unknownAmplitudeThrows()
 {
 	const std::string text = R"({
@@ -172,6 +189,7 @@ int main()
 {
 	bool ok = true;
 	ok &= happyPath();
+	ok &= checkCosinePeriodJson();
 	ok &= unknownAmplitudeThrows();
 	ok &= unknownKindThrows();
 	ok &= missingBoundaryThrows();

@@ -12,6 +12,7 @@
 //             | { "type": "ramp", "t0": 0, "t1": 1e-3, "v0": 0, "v1": 1 }
 //             | { "type": "table", "points": [[t0, v0], [t1, v1], ...] }
 //             | { "type": "sine", "omega": 6.28e3, "phase": 0, "amp": 1 }
+//             | { "type": "one_minus_cos", "T": 1e-3 }
 //             | { "type": "user", "params": { "<key>": <number>, ... } }
 //     },
 //

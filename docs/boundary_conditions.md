@@ -17,6 +17,7 @@ JSON-файл  →  BoundarySpec  →  BoundaryConditions  →  ExplicitCDSolver
 - **`RampAmplitude(t0, t1, v0, v1)`** — кусочно-линейный рамп: `v0` при `t≤t0`, линейная интерполяция между `(t0,v0)` и `(t1,v1)`, `v1` при `t≥t1`.
 - **`TableAmplitude(points)`** — кусочно-линейная таблица с binary search через `std::upper_bound`; вне диапазона — удержание крайних значений.
 - **`SineAmplitude(omega, phase, amp)`** — `amp · sin(ω·t + phase)`.
+- **`OneMinusCosAmplitude(T)`** задаёт периодический безразмерный множитель `1 − cos(2πt/T)`. Конструктор принимает конечный положительный период в единицах времени расчёта. Метод `evaluate(t)` даёт 0 при старте, 1 при T/4, 2 при T/2 и 0 при T. Начальный наклон равен нулю. При длительности расчёта больше T цикл повторяется. Для желаемого пика давления или перемещения базовое значение берут равным половине пика. Так же масштабируется матрица H в периодическом ГУ.
 
 Кривые иммутабельны после конструирования и не имеют состояния — безопасны для шарения по нескольким BC.
 
@@ -69,6 +70,7 @@ BoundarySpec parseBoundarySpecFromFile(const std::string& path);
     "ramp1": { "type": "ramp", "t0": 0, "t1": 1e-3, "v0": 0, "v1": 1 },
     "tab":   { "type": "table", "points": [[0,0],[1e-3,1]] },
     "sin":   { "type": "sine", "omega": 6.28e3, "phase": 0, "amp": 1 },
+    "smooth":{ "type": "one_minus_cos", "T": 0.001 },
     "c":     { "type": "constant", "value": 1.0 }
   },
   "boundary": [                            // required
@@ -127,7 +129,7 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 
 | Файл | Что проверяет | Результат |
 |---|---|---|
-| `tests/test_amplitude_curve.cpp` | Все четыре типа кривых на серии точек, включая границы и плато | PASS |
+| `tests/test_amplitude_curve.cpp` | Значения кривых на границах и внутри интервалов, периодичность и плавный старт косинусного закона | PASS |
 | `tests/test_bc_json.cpp` | Парсинг полной схемы (амплитуды + dirichlet/pressure/nodalForce), формы `value` (скаляр/вектор), ошибки на bad input | PASS |
 | `tests/test_dirichlet_via_spec.cpp` | Сквозной прогон: JSON-строка → `BoundarySpec` → `compileBoundarySpec(mesh)` → `ExplicitCDSolver`. Одноосное растяжение Quad4 с `dirichlet/ramp` против аналитики StVK. | PASS, rel. ошибка `2.015e-16` |
 

@@ -110,6 +110,7 @@ u_d(t) = baseValue_d * amplitude(t)        для каждого зафикси�
 | `ramp` | `t0, t1, v0, v1` | `v0` при `t≤t0`, линейная интерполяция, `v1` при `t≥t1` |
 | `table` | `points: [[t,v], …]` | кусочно-линейная таблица; вне диапазона — крайние значения |
 | `sine` | `omega, phase, amp` | `amp · sin(ω·t + phase)` |
+| `one_minus_cos` | `T > 0` | `1 − cos(2πt/T)`, период T, максимум 2 при T/2 |
 
 Пустое имя амплитуды у BC = неявная константа `1.0` (т.е. `value(t) = baseValue`).
 
@@ -142,11 +143,12 @@ u_d(t) = baseValue_d * amplitude(t)        для каждого зафикси�
 
 ### Поля внутри `amplitudes[name]`
 
-- **`type`** — один из `"constant" | "ramp" | "table" | "sine"` — выбирает реализацию.
+- **`type`** выбирает закон времени, например `constant`, `ramp`, `table`, `sine` или `one_minus_cos`.
 - **`value`** — для `constant`.
 - **`t0, t1, v0, v1`** — для `ramp`.
 - **`points`** — для `table`, массив `[t, v]` пар, упорядоченный по `t`.
 - **`omega, phase, amp`** — для `sine`.
+- **`T`** — положительный конечный период для `one_minus_cos`, в единицах времени расчёта.
 
 ### Поля внутри элемента `boundary`
 

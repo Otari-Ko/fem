@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 #include <utility>
 
@@ -72,6 +73,21 @@ SineAmplitude::SineAmplitude(double omega, double phase, double amp)
 double SineAmplitude::evaluate(double t) const
 {
 	return amp_ * std::sin(omega_ * t + phase_);
+}
+
+OneMinusCosAmplitude::OneMinusCosAmplitude(double period) : period_(period)
+{
+	if (!std::isfinite(period_) || period_ <= 0.0) {
+		throw std::invalid_argument("one_minus_cos requires a finite positive period T");
+	}
+}
+
+double OneMinusCosAmplitude::evaluate(double t) const
+{
+	// 2*sin²(pi*t/T) avoids cancellation close to a multiple of T.
+	const double phase = std::remainder(t, period_) / period_;
+	const double s = std::sin(std::numbers::pi * phase);
+	return 2.0 * s * s;
 }
 
 UserAmplitude::UserAmplitude(std::unordered_map<std::string, double> params)

@@ -113,6 +113,12 @@ std::unique_ptr<AmplitudeCurve> parseAmplitude(const json& j)
 			j.at("phase").get<double>(),
 			j.at("amp").get<double>());
 	}
+	if (type == "one_minus_cos") {
+		if (!j.contains("T") || !j.at("T").is_number()) {
+			throw std::invalid_argument("BoundarySpec JSON: one_minus_cos requires a numeric period T");
+		}
+		return std::make_unique<OneMinusCosAmplitude>(j.at("T").get<double>());
+	}
 	if (type == "user") {
 		// Optional "params" object — flat <string, double> map forwarded to
 		// UserAmplitude. The formula itself is hand-written in

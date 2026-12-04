@@ -75,6 +75,16 @@ private:
 	double amp_;
 };
 
+// Periodic, dimensionless 1 - cos(2*pi*t/T). T is a positive finite time.
+class OneMinusCosAmplitude : public AmplitudeCurve {
+public:
+	explicit OneMinusCosAmplitude(double period);
+	double evaluate(double t) const override;
+
+private:
+	double period_;
+};
+
 // User-defined amplitude. The formula itself is hand-written in
 // UserAmplitude::evaluate (src/bc/amplitude_curve.cpp) and may reference
 // any numeric parameters passed in via JSON under the "params" key, e.g.:
