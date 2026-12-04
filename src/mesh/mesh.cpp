@@ -9,7 +9,7 @@ Mesh::Mesh(
 	VectorXd refCoords,
 	std::vector<std::unique_ptr<Element>> elements,
 	std::shared_ptr<MaterialModel> material,
-	double density)
+	std::optional<double> density)
 	: dim_(dim),
 	  X0_(std::move(refCoords)),
 	  elements_(std::move(elements)),
@@ -18,7 +18,7 @@ Mesh::Mesh(
 	assert(dim_ == 2 || dim_ == 3);
 	assert(X0_.size() % dim_ == 0);
 	assert(material && "Mesh: null material");
-	assert(density_ > 0.0 && "Mesh: density must be positive");
+	assert((!density_ || *density_ > 0.0) && "Mesh: density must be positive when supplied");
 
 	u_ = VectorXd::Zero(X0_.size());
 	v_ = VectorXd::Zero(X0_.size());
@@ -45,7 +45,7 @@ Mesh::Mesh(
 	std::vector<std::unique_ptr<Element>> elements,
 	std::vector<std::shared_ptr<MaterialModel>> materials,
 	std::vector<int> materialIndexPerElement,
-	double density,
+	std::optional<double> density,
 	std::vector<std::string> regionNames)
 	: dim_(dim),
 	  X0_(std::move(refCoords)),
@@ -58,7 +58,7 @@ Mesh::Mesh(
 	assert(dim_ == 2 || dim_ == 3);
 	assert(X0_.size() % dim_ == 0);
 	assert(!materials_.empty() && "Mesh: material registry is empty");
-	assert(density_ > 0.0 && "Mesh: density must be positive");
+	assert((!density_ || *density_ > 0.0) && "Mesh: density must be positive when supplied");
 	assert(materialIndexPerElement_.size() == elements_.size()
 		&& "Mesh: materialIndexPerElement must be parallel to elements");
 	assert(regionNames_.empty() || regionNames_.size() == materials_.size());

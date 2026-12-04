@@ -14,8 +14,8 @@
 //   - One `.pvd` collection file that lists every snapshot with its time
 //     stamp, so ParaView can play the series as an animation.
 //
-// Supports Quad4 (VTK cell type 9) and Hex8 (VTK cell type 12). 2D meshes
-// are written with z = 0 so ParaView handles them as planar 3D grids.
+// Supports Tri3, Quad4, Tet4 and Hex8. 2D meshes are written with z = 0
+// so ParaView handles them as planar 3D grids.
 class VtkWriter {
 public:
 	// Configure output location.

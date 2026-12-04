@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -53,7 +54,7 @@ public:
 		VectorXd refCoords,
 		std::vector<std::unique_ptr<Element>> elements,
 		std::shared_ptr<MaterialModel> material,
-		double density);
+		std::optional<double> density);
 
 	// Multi-material constructor.
 	//
@@ -78,7 +79,7 @@ public:
 		std::vector<std::unique_ptr<Element>> elements,
 		std::vector<std::shared_ptr<MaterialModel>> materials,
 		std::vector<int> materialIndexPerElement,
-		double density,
+		std::optional<double> density,
 		std::vector<std::string> regionNames = {});
 
 	// Region index of element e; zero for the homogeneous constructor.
@@ -136,7 +137,7 @@ public:
 	// override path parallel to setMaterial; the present interface is the
 	// simpler "uniform-density body" choice (see material_model.h for the
 	// rationale that keeps density out of MaterialModel entirely).
-	double density() const { return density_; }
+	std::optional<double> density() const { return density_; }
 
 	// Register / look up a named node set (used by Dirichlet and concentrated-
 	// force BCs). Names follow the Gmsh "physical group" convention but can be
@@ -180,7 +181,7 @@ private:
 	std::vector<std::string> regionNames_;
 
 	// Reference mass density. Single scalar — see density() accessor.
-	double density_;
+	std::optional<double> density_;
 
 	// Named groups, populated by mesh readers (Gmsh) or by tests directly.
 	// They are NOT used by the kinematic / constitutive pipeline — only by

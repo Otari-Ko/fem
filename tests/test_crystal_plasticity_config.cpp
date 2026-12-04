@@ -118,7 +118,7 @@ int main(int argc, char** argv)
 		zeroHardening["materials"]["body"]["params"]["h0"] = 0.0;
 		(void)load(zeroHardening);
 
-		bool dampingOk = example.time.damping == 0.0;
+		bool dampingOk = example.time.damping == 0.0 && example.time.massDamping == 0.0;
 		auto withDamping = doc;
 		for (double damping : {0.0, 12.5}) {
 			withDamping["time"]["damping"] = damping;
@@ -129,7 +129,12 @@ int main(int argc, char** argv)
 			withDamping["time"]["damping"] = invalid;
 			dampingOk &= expectInvalid(withDamping, "time.damping");
 		}
-		std::printf("  [optional time.damping] %s\n", dampingOk ? "PASS" : "FAIL");
+		withDamping["time"]["mass_damping"] = 12.5;
+		withDamping["time"]["damping"] = 0.0;
+		dampingOk &= load(withDamping).time.massDamping == 12.5;
+		withDamping["time"]["damping"] = 1.0;
+		dampingOk &= expectInvalid(withDamping, "time.mass_damping");
+		std::printf("  [time damping schemes] %s\n", dampingOk ? "PASS" : "FAIL");
 		ok &= dampingOk;
 		std::filesystem::remove(scratch);
 		std::printf("%s\n", ok ? "PASS" : "FAIL");

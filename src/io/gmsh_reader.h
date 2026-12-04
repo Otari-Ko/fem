@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,12 +19,10 @@ std::vector<std::string> readGmshVolumeGroupNames(
 // populated Mesh.
 //
 // Supported element types:
-//   * 2D meshes  — Quad4 volume elements (Gmsh type 3); boundary line2
-//                  elements (type 1) become facets.
-//   * 3D meshes  — Hex8 volume elements (Gmsh type 5); boundary quad4
-//                  elements (type 3) become facets.
-// Mesh dimensionality is inferred from the elements present (any Hex8
-// implies 3D, otherwise 2D). Other element types are rejected.
+//   * 2D meshes: Tri3 (Gmsh type 2), Quad4 (type 3), and Line2 edges (type 1).
+//   * 3D meshes: Tet4 (type 4), Hex8 (type 5), and Tri3 or Quad4 faces.
+// Mesh dimensionality is inferred from the highest-dimensional element.
+// Volume and boundary shapes can be mixed within the same mesh dimension.
 //
 // Each Gmsh PhysicalGroup becomes:
 //   * a node set holding the unique nodes that belong to its entities;
@@ -33,7 +32,7 @@ std::vector<std::string> readGmshVolumeGroupNames(
 //
 // Parameters:
 //   path                  — path to the .msh file.
-//   problemType           — kinematic assumption for Quad4; ignored in 3D.
+//   problemType           — kinematic assumption for 2D elements; ignored in 3D.
 //   material              — shared material applied at every Gauss point.
 //   density               — reference mass density rho_0 of the body, in
 //                           SI kg/m^3. Single scalar for the whole mesh
@@ -43,6 +42,8 @@ std::vector<std::string> readGmshVolumeGroupNames(
 //   useReducedIntegration — true ⇒ 1 Gauss point + hourglass control;
 //                           false ⇒ 2x2 (Quad4) / 2x2x2 (Hex8) full
 //                           integration (hourglassStiffness must be 0).
+//                           Meshes containing Tri3 or Tet4 volume elements
+//                           require true and use the centroid rule for them.
 //
 // Throws std::runtime_error on malformed input or unsupported element
 // types, and std::invalid_argument for option mismatches.
@@ -50,7 +51,7 @@ Mesh readGmshMesh(
 	const std::string& path,
 	ProblemType problemType,
 	std::shared_ptr<MaterialModel> material,
-	double density,
+	std::optional<double> density,
 	double hourglassStiffness = 0.0,
 	bool useReducedIntegration = true);
 
@@ -75,6 +76,6 @@ Mesh readGmshMesh(
 	const std::string& path,
 	ProblemType problemType,
 	const std::map<std::string, std::shared_ptr<MaterialModel>>& materialsByName,
-	double density,
+	std::optional<double> density,
 	double hourglassStiffness = 0.0,
 	bool useReducedIntegration = true);

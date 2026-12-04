@@ -170,6 +170,35 @@ BoundarySpec parseBoundarySpecFromJsonString(const std::string& jsonText)
 
 	for (const auto& bc : bcs) {
 		const std::string kind = bc.at("kind").get<std::string>();
+		if (kind == "periodic") {
+			if (spec.periodic) {
+				throw std::invalid_argument("BoundarySpec JSON: only one periodic BC is allowed");
+			}
+			PeriodicBc periodic;
+			const auto& h = bc.at("H");
+			if (!h.is_array() || (h.size() != 2 && h.size() != 3)) {
+				throw std::invalid_argument("BoundarySpec JSON: periodic H must be a 2 by 2 or 3 by 3 matrix");
+			}
+			const int dim = static_cast<int>(h.size());
+			periodic.H.resize(dim, dim);
+			for (int row = 0; row < dim; ++row) {
+				if (!h[row].is_array() || h[row].size() != h.size()) {
+					throw std::invalid_argument("BoundarySpec JSON: periodic H must be square");
+				}
+				for (int col = 0; col < dim; ++col) {
+					periodic.H(row, col) = h[row][col].get<double>();
+				}
+			}
+			periodic.amplitudeName = bc.at("amplitude").get<std::string>();
+			if (periodic.amplitudeName.empty()) {
+				throw std::invalid_argument("BoundarySpec JSON: periodic BC requires a named amplitude");
+			}
+			if (bc.contains("tolerance")) {
+				periodic.tolerance = bc.at("tolerance").get<double>();
+			}
+			spec.periodic = std::move(periodic);
+			continue;
+		}
 		const std::string group = bc.at("group").get<std::string>();
 		const std::string ampName = bc.contains("amplitude")
 			? bc.at("amplitude").get<std::string>()

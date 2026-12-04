@@ -99,3 +99,11 @@ Quadrature quadratureLine2Pt()
 	}
 	return q;
 }
+
+Quadrature quadratureTri1Pt() {
+	return {{{Vector3d(1.0 / 3.0, 1.0 / 3.0, 0.0), 0.5}}, 2};
+}
+
+Quadrature quadratureTet1Pt() {
+	return {{{Vector3d::Constant(0.25), 1.0 / 6.0}}, 3};
+}

@@ -51,3 +51,7 @@ Quadrature quadratureLine1Pt();
 // Points at xi = ±1/sqrt(3) with weight 1 each. Sum of weights = 2.
 // Exact for polynomials up to degree 3.
 Quadrature quadratureLine2Pt();
+
+// Centroid rules on the unit triangle and tetrahedron (Wriggers Tables 4.3, 4.5).
+Quadrature quadratureTri1Pt();
+Quadrature quadratureTet1Pt();

@@ -1,7 +1,17 @@
 #include "assembler/serial_assembler.h"
 
+#include <cmath>
+#include <stdexcept>
+
 #include "element/element.h"
 #include "mesh/mesh.h"
+
+SerialAssembler::SerialAssembler(std::optional<double> nodeMass) : nodeMass_(nodeMass)
+{
+	if (nodeMass_ && (!std::isfinite(*nodeMass_) || *nodeMass_ <= 0.0)) {
+		throw std::invalid_argument("mesh.node_mass must be positive and finite");
+	}
+}
 
 void SerialAssembler::assembleInternalForce(Mesh& mesh, double dt, VectorXd& fInt)
 {
@@ -28,6 +38,11 @@ void SerialAssembler::assembleInternalForce(Mesh& mesh, double dt, VectorXd& fIn
 
 void SerialAssembler::assembleLumpedMass(const Mesh& mesh, VectorXd& mDiag)
 {
+	if (nodeMass_) {
+		mDiag.setConstant(mesh.numDofs(), *nodeMass_);
+		return;
+	}
+
 	mDiag = VectorXd::Zero(mesh.numDofs());
 	VectorXd mLocal;
 
@@ -35,10 +50,13 @@ void SerialAssembler::assembleLumpedMass(const Mesh& mesh, VectorXd& mDiag)
 	// element gets the same value. (When per-region density becomes
 	// useful, this site is the place to look up a per-element override
 	// instead.)
-	const double density = mesh.density();
+	const auto density = mesh.density();
+	if (!density) {
+		throw std::invalid_argument("Element mass assembly requires mesh.density");
+	}
 	for (int64_t e = 0; e < std::ssize(mesh.elements()); ++e) {
 		const Element& elem = *mesh.elements()[e];
-		elem.computeLumpedMass(mesh.X0(), density, mLocal);
+		elem.computeLumpedMass(mesh.X0(), *density, mLocal);
 
 		const auto& nIds = elem.nodeIds();
 		int d = elem.dim();
