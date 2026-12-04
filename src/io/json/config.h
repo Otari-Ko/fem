@@ -49,7 +49,9 @@ struct MeshConfig {
 	// Reference mass density rho_0 (kg/m^3 in SI). Single body-level
 	// scalar; lives in the mesh section because it is a body property,
 	// not a constitutive law (see material_model.h).
-	double density;
+	std::optional<double> density;
+	// If set, this mass is used at every node in place of element mass assembly.
+	std::optional<double> nodeMass;
 
 	// true  ⇒ 1-point Gauss + hourglass control;
 	// false ⇒ 2x2 (Quad4) / 2x2x2 (Hex8) full integration.
@@ -91,6 +93,7 @@ struct MaterialEntry {
 struct TimeConfig {
 	double dt;
 	double tEnd;
+	double massDamping = 0.0;
 
 	// ceil(tEnd / dt) — convenience for the echo line and the snapshot
 	// scheduler. Computed by the parser so callers don't repeat the math.

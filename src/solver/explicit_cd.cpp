@@ -1,6 +1,7 @@
 #include "solver/explicit_cd.h"
 
 #include <cmath>
+#include <stdexcept>
 
 ExplicitCDSolver::ExplicitCDSolver(
 	Mesh& mesh,
@@ -12,7 +13,55 @@ ExplicitCDSolver::ExplicitCDSolver(
 	  bcs_(std::move(bcs)),
 	  ts_(ts)
 {
+	if (!std::isfinite(ts_.massDamping) || ts_.massDamping < 0.0) {
+		throw std::invalid_argument("Mass damping must be nonnegative and finite");
+	}
+	for (const auto& group : bcs_.periodicClasses) {
+		if (group.dependentNodes.size() != group.referenceOffsets.size()) {
+			throw std::invalid_argument("Periodic class requires one reference offset per dependent node");
+		}
+	}
 	assembler_.assembleLumpedMass(mesh_, mDiag_);
+}
+
+void ExplicitCDSolver::applyPeriodicDisplacements(const Matrix3d& FMacro)
+{
+	VectorXd& displacements = mesh_.u();
+	const Matrix3d displacementGradient = FMacro - Matrix3d::Identity();
+	const int dim = mesh_.dim();
+	for (const auto& group : bcs_.periodicClasses) {
+		auto referenceNodeDisplacement = displacements.segment(dim * group.referenceNode, dim);
+		if (group.anchored) {
+			referenceNodeDisplacement.setZero();
+		} else {
+			Vector3d sumOfDisplacementDifferenceErrors = Vector3d::Zero();
+			for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
+				const int dependentNode = group.dependentNodes[i];
+				const auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
+				const auto predictedDifference = dependentNodeDisplacement - referenceNodeDisplacement;
+				const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
+				sumOfDisplacementDifferenceErrors.head(dim) +=
+					prescribedDifference.head(dim) - predictedDifference;
+			}
+			// Shift the reference so the corrections of all free nodes sum to zero.
+			const double nodeCount = static_cast<double>(group.dependentNodes.size() + 1);
+			referenceNodeDisplacement -= sumOfDisplacementDifferenceErrors.head(dim) / nodeCount;
+		}
+		for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
+			const int dependentNode = group.dependentNodes[i];
+			auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
+			const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
+			dependentNodeDisplacement = referenceNodeDisplacement + prescribedDifference.head(dim);
+		}
+	}
+}
+
+void ExplicitCDSolver::updateAccelerations(const VectorXd& fInt, const VectorXd& fExt)
+{
+	VectorXd& a = mesh_.a();
+	for (int64_t dof = 0; dof < a.size(); ++dof) {
+		a(dof) = (fExt(dof) - fInt(dof)) / mDiag_(dof);
+	}
 }
 
 void ExplicitCDSolver::applyDisplacementBCs(double t)
@@ -53,6 +102,23 @@ void ExplicitCDSolver::run()
 	VectorXd& v = mesh_.v();
 	VectorXd& a = mesh_.a();
 
+	const double dt = ts_.dt;
+	const double massDamping = ts_.massDamping;
+	const double halfDampingStep = 0.5 * dt * massDamping;
+	const bool damped = massDamping > 0.0;
+	const double incrementFactor = (1.0 - halfDampingStep) / (1.0 + halfDampingStep);
+	const double forceFactor = dt * dt / (1.0 + halfDampingStep);
+	const auto sampleFMacro = [&](double t) {
+		const Matrix3d FMacro = bcs_.FMacro(t);
+		if (!FMacro.allFinite()) {
+			throw std::runtime_error("Periodic BC macroscopic deformation gradient must be finite");
+		}
+		return FMacro;
+	};
+	if (bcs_.FMacro) {
+		applyPeriodicDisplacements(sampleFMacro(0.0));
+	}
+
 	// Consistent initial state: apply displacement BCs at t=0 before seeding
 	// the backward-difference history, so v=0 at prescribed DOFs on the first
 	// corrector call.
@@ -73,10 +139,15 @@ void ExplicitCDSolver::run()
 	// live through one extra step at the initial state.
 	assembler_.assembleInternalForce(mesh_, 0.0, fInt);
 	assembler_.assembleExternalForce(mesh_, 0.0, bcs_.pressureLoads, fExt);
-	for (int64_t i = 0; i < a.size(); ++i) {
-		a(i) = (fExt(i) - fInt(i)) / mDiag_(i);
+	updateAccelerations(fInt, fExt);
+	if (damped) {
+		a -= massDamping * v;
 	}
 	applyKinematicBCs();
+	VectorXd previousDisplacements;
+	if (damped) {
+		previousDisplacements = u - dt * v + 0.5 * dt * dt * a;
+	}
 
 	// Observer fan-out for the initial state. Built once and reused — fInt /
 	// fExt are reused as the carrier vectors each step (their addresses are
@@ -86,30 +157,48 @@ void ExplicitCDSolver::run()
 
 	double t = 0.0;
 	const int nSteps = static_cast<int>(std::ceil(ts_.tEnd / ts_.dt));
+	VectorXd aPrev;
 
 	for (int step = 1; step <= nSteps; ++step) {
-		double dt = ts_.dt;
-
-		// Predictor: u_{n+1} = u_n + dt v_n + 0.5 dt^2 a_n  (Wriggers 6.14).
-		for (int64_t i = 0; i < u.size(); ++i) {
-			u(i) += dt * v(i) + 0.5 * dt * dt * a(i);
+		if (damped) {
+			// Wriggers (6.19), written in terms of displacement increments.
+			// Use the last two corrected displacement fields.
+			for (int64_t i = 0; i < u.size(); ++i) {
+				const double lastIncrement = u(i) - previousDisplacements(i);
+				const double forceAcceleration = (fExt(i) - fInt(i)) / mDiag_(i);
+				previousDisplacements(i) = u(i);
+				u(i) += incrementFactor * lastIncrement + forceFactor * forceAcceleration;
+			}
+		} else {
+			// Predictor (Wriggers 6.14).
+			for (int64_t i = 0; i < u.size(); ++i) {
+				u(i) += dt * v(i) + 0.5 * dt * dt * a(i);
+			}
 		}
 		applyDisplacementBCs(t + dt);
+		if (bcs_.FMacro) {
+			applyPeriodicDisplacements(sampleFMacro(t + dt));
+		}
 
-		VectorXd aPrev = a;
+		if (!damped) {
+			aPrev = a;
+		}
 
 		// a_{n+1} = M^{-1} ( f_ext(t_{n+1}) - f_int(u_{n+1}) ). Both forces
 		// are recomputed on the deformed configuration each step so follower
 		// pressure naturally tracks the current outward normal.
 		assembler_.assembleInternalForce(mesh_, ts_.dt, fInt);
 		assembler_.assembleExternalForce(mesh_, t + dt, bcs_.pressureLoads, fExt);
-		for (int64_t i = 0; i < a.size(); ++i) {
-			a(i) = (fExt(i) - fInt(i)) / mDiag_(i);
-		}
+		updateAccelerations(fInt, fExt);
 
-		// Corrector: v_{n+1} = v_n + 0.5 dt (a_n + a_{n+1})  (Wriggers 6.15).
-		for (int64_t i = 0; i < v.size(); ++i) {
-			v(i) += 0.5 * dt * (aPrev(i) + a(i));
+		if (damped) {
+			v = (u - previousDisplacements) / dt;
+			a -= massDamping * v;
+		} else {
+			// Corrector (Wriggers 6.15).
+			for (int64_t i = 0; i < v.size(); ++i) {
+				v(i) += 0.5 * dt * (aPrev(i) + a(i));
+			}
 		}
 
 		t += dt;

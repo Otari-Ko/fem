@@ -149,9 +149,17 @@ MeshConfig parseMesh(const json& j, const fs::path& configDir)
 	cfg.problemTypeName = j.at("problem_type").get<std::string>();
 	cfg.problemType     = parseProblemType(cfg.problemTypeName);
 
-	cfg.density = j.at("density").get<double>();
-	if (!(cfg.density > 0.0)) {
-		throw std::invalid_argument("mesh.density must be positive");
+	if (j.contains("density")) {
+		cfg.density = j.at("density").get<double>();
+		if (!std::isfinite(*cfg.density) || *cfg.density <= 0.0) {
+			throw std::invalid_argument("mesh.density must be positive and finite");
+		}
+	}
+	if (j.contains("node_mass")) {
+		cfg.nodeMass = j.at("node_mass").get<double>();
+	}
+	if (!cfg.density && !cfg.nodeMass) {
+		throw std::invalid_argument("mesh requires density or node_mass");
 	}
 
 	const auto& jInt = j.at("default_integration");
@@ -202,6 +210,10 @@ TimeConfig parseTime(const json& j)
 	TimeConfig cfg;
 	cfg.dt    = j.at("dt")   .get<double>();
 	cfg.tEnd  = j.at("t_end").get<double>();
+	cfg.massDamping = j.value("mass_damping", 0.0);
+	if (!std::isfinite(cfg.massDamping) || cfg.massDamping < 0.0) {
+		throw std::invalid_argument("time.mass_damping must be nonnegative and finite");
+	}
 	if (!(cfg.dt > 0.0)) {
 		throw std::invalid_argument("time.dt must be positive");
 	}

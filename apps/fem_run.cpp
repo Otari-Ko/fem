@@ -183,15 +183,17 @@ int main(int argc, char** argv)
 		std::cout << std::format(
 			"[fem_run] mesh:      {}\n"
 			"[fem_run]   nodes={}  elements={}  dim={}  problem={}\n"
-			"[fem_run]   density={:.3e}  integration={}  hourglass={:.3e}\n",
+			"[fem_run]   integration={}  hourglass={:.3e}\n",
 			cfg.mesh.path.string(),
 			mesh.numNodes(),
 			mesh.numElements(),
 			mesh.dim(),
 			cfg.mesh.problemTypeName,
-			cfg.mesh.density,
 			cfg.mesh.integrationRule,
 			cfg.mesh.hourglassStiffness);
+		if (cfg.mesh.density && !cfg.mesh.nodeMass) {
+			std::cout << std::format("[fem_run]   density={:.3e}\n", *cfg.mesh.density);
+		}
 
 		// ---------------------------------------------------------------------
 		// Step 4b. Material-axis orientation (anisotropy).
@@ -243,12 +245,17 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		BoundarySpec bcSpec = parseBoundarySpecFromJsonString(
 			cfg.boundarySection.dump());
-		BoundaryConditions bcs = compileBoundarySpec(bcSpec, mesh);
+		BoundaryConditions bcs = compileBoundarySpec(bcSpec, mesh, cfg.mesh.problemType);
 
 		std::cout << std::format(
 			"[fem_run] BCs:       {} fixed DOFs, {} prescribed DOFs\n",
 			bcs.fixedDofs.size(),
 			bcs.prescribedDisp.size());
+		if (!bcs.periodicClasses.empty()) {
+			std::cout << std::format(
+				"[fem_run] BCs:       {} periodic node classes (one anchored)\n",
+				bcs.periodicClasses.size());
+		}
 
 		// ---------------------------------------------------------------------
 		// Step 6. Time stepping & output configuration echo.
@@ -256,10 +263,15 @@ int main(int argc, char** argv)
 		TimeStepping ts;
 		ts.dt   = cfg.time.dt;
 		ts.tEnd = cfg.time.tEnd;
+		ts.massDamping = cfg.time.massDamping;
 
 		std::cout << std::format(
 			"[fem_run] solver:    explicit-CD  dt={:.3e}  t_end={:.3f}  steps={}\n",
 			cfg.time.dt, cfg.time.tEnd, cfg.time.nSteps);
+		if (ts.massDamping > 0.0) {
+			std::cout << std::format("[fem_run] damping:   mass-proportional coefficient={:.6e}\n",
+				ts.massDamping);
+		}
 		std::cout << std::format(
 			"[fem_run] output:    {}/{}_*.vtu  every {} steps  fields={}\n",
 			cfg.output.directory.string(),
@@ -270,7 +282,10 @@ int main(int argc, char** argv)
 		// ---------------------------------------------------------------------
 		// Step 7. Wire the assembler, solver, and writer.
 		// ---------------------------------------------------------------------
-		SerialAssembler assembler;
+		SerialAssembler assembler(cfg.mesh.nodeMass);
+		if (cfg.mesh.nodeMass) {
+			std::cout << std::format("[fem_run] mass:      {:.6e} per node\n", *cfg.mesh.nodeMass);
+		}
 		ExplicitCDSolver solver(mesh, assembler, std::move(bcs), ts);
 
 		VtkWriter writer(cfg.output.directory.string(), cfg.output.stem);

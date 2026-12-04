@@ -579,7 +579,7 @@ Mesh readGmshMesh(
 	const std::string& path,
 	ProblemType problemType,
 	std::shared_ptr<MaterialModel> material,
-	double density,
+	std::optional<double> density,
 	double hourglassStiffness,
 	bool useReducedIntegration)
 {
@@ -604,7 +604,7 @@ Mesh readGmshMesh(
 	const std::string& path,
 	ProblemType problemType,
 	const std::map<std::string, std::shared_ptr<MaterialModel>>& materialsByName,
-	double density,
+	std::optional<double> density,
 	double hourglassStiffness,
 	bool useReducedIntegration)
 {
