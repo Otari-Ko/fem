@@ -6,7 +6,8 @@ import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { api, type Boundary, type Preview } from './api';
 import { BOUNDARY_COLORS, boundaryGeometry, type BoundaryMarkers } from './BoundaryGlyphs';
-import { createAxesOverlay } from './CrystalAxes';
+import { colorGrains } from './GrainHighlight';
+import { createAxesOverlay, type GrainAnchor } from './CrystalAxes';
 import LaboratoryAxes from './LaboratoryAxes';
 import { createMeshRuler, type RulerPoints } from './MeshRuler';
 import { decodeSectionMesh, facetTriangles, type SectionAxis, type SectionMesh, type SectionPayload } from './MeshSection';
@@ -26,8 +27,9 @@ const SLIDER_STEPS = 1000;
 
 type Face = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
-export default function MeshView({ data, project, mesh, configurationId, boundaries, focusedBoundaries, showBoundary, highlightedGroups, onSelect, onGroupMenu }: {
+export default function MeshView({ data, project, mesh, configurationId, focusedGrain, onFocusGrain, boundaries, focusedBoundaries, showBoundary, highlightedGroups, onSelect, onGroupMenu }: {
   data: Preview | null; project: string; mesh: string | null; configurationId?: string; highlightedGroups: readonly string[];
+  focusedGrain: string | null; onFocusGrain: (group: string | null) => void;
   onSelect: (name: string, hitGroups: string[]) => void;
   boundaries: Boundary[]; focusedBoundaries: Boundary[]; showBoundary: boolean;
   onGroupMenu: (names: string[], x: number, y: number) => void;
@@ -43,6 +45,12 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
   const facesRef = useRef<Face[]>([]);
   const action = useRef(onSelect);
   const menuAction = useRef(onGroupMenu);
+  const focusAction = useRef(onFocusGrain);
+  const grainFocus = useRef(focusedGrain);
+  const anchor = useRef<GrainAnchor | null>(null);
+  focusAction.current = onFocusGrain;
+  grainFocus.current = focusedGrain;
+  useEffect(() => { anchor.current = null; }, [mesh]);
   const reset = useRef<() => void>(() => {});
   const draw = useRef<() => void>(() => {});
   const cut = useRef<ReturnType<typeof createSectionScene> | undefined>(undefined);
@@ -171,25 +179,22 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
     scene.add(light, new THREE.AmbientLight('#a9c1d3', 1.15));
     const model = new THREE.Group();
     const faces: Face[] = [];
-    const grainColor = new THREE.Color();
     for (const [index, surface] of data.surface.entries()) {
       const vertices: number[] = [];
       const edges: number[] = [];
-      const vertexColors: number[] = [];
+      const grains: (string | null)[] = [];
       for (const [facetIndex, facet] of surface.facets.entries()) {
         const triangles = facetTriangles(facet);
-        for (const [a, b, c] of triangles) vertices.push(...facet[a], ...facet[b], ...facet[c]);
-        facet.forEach((point, i) => edges.push(...point, ...facet[(i + 1) % facet.length]));
-        if (colors.size) {
-          grainColor.set(colors.get(surface.volume_groups?.[facetIndex] ?? '') ?? UNASSIGNED_COLOR);
-          const verticesInFacet = 3 * triangles.length;
-          for (let i = 0; i < verticesInFacet; i++) vertexColors.push(grainColor.r, grainColor.g, grainColor.b);
+        for (const [a, b, c] of triangles) {
+          vertices.push(...facet[a], ...facet[b], ...facet[c]);
+          grains.push(surface.volume_groups?.[facetIndex] ?? null);
         }
+        facet.forEach((point, i) => edges.push(...point, ...facet[(i + 1) % facet.length]));
+
       }
       if (!vertices.length) continue;
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
-      if (vertexColors.length) geometry.setAttribute('color', new THREE.Float32BufferAttribute(vertexColors, 3));
       geometry.computeVertexNormals();
       const base = PALETTE[index % PALETTE.length];
       const face = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: base,
@@ -197,7 +202,7 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       const lines = new THREE.BufferGeometry();
       lines.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
       const edgeMaterial = new THREE.LineBasicMaterial({ color: EDGE_COLOR, transparent: true, opacity: 0.76 });
-      face.userData = { groups: surface.groups, base, edgeMaterial };
+      face.userData = { groups: surface.groups, grains, base, edgeMaterial };
       face.add(new THREE.LineSegments(lines, edgeMaterial));
       model.add(face);
       faces.push(face);
@@ -240,7 +245,7 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
     function render() {
       if (boundaryLines.visible) glyphs.current?.layout?.updateView(camera, model, section.plane, area.clientWidth, area.clientHeight);
       renderer.render(scene, camera);
-      axes?.draw(camera, axesVisible.current, section.plane, section.cap, section.samples);
+      axes?.draw(camera, axesVisible.current, grainFocus.current, anchor.current, section.plane, section.cap, section.samples);
       rulerScene?.draw(camera, ruler.current.measuring ? ruler.current.points : undefined);
     }
     function fit() {
@@ -277,7 +282,7 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
 
     let origin: { x: number; y: number; button: number; pointer: number } | null = null;
     const begin = (event: PointerEvent) => {
-      origin = event.isPrimary && (event.button === 0 || event.button === 2)
+      origin = event.isPrimary && (event.button >= 0 && event.button <= 2)
         ? { x: event.clientX, y: event.clientY, button: event.button, pointer: event.pointerId } : null;
     };
     const move = (event: PointerEvent) => {
@@ -291,6 +296,14 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       const box = canvas.getBoundingClientRect();
       const x = event.clientX - box.left;
       const y = event.clientY - box.top;
+      if (event.button === 1) {
+        const hit = closestHit(new THREE.Vector2(2 * x / box.width - 1, 1 - 2 * y / box.height));
+        const group: string | null = hit?.faceIndex != null ? hit.object.userData.grains?.[hit.faceIndex] ?? null : null;
+        anchor.current = group && hit ? { group, point: model.worldToLocal(hit.point.clone()), cut: hit.object === section.cap } : null;
+        focusAction.current(group);
+        draw.current();
+        return;
+      }
       if (ruler.current.measuring) {
         if (event.button !== 0) return;
         const point = rulerScene?.pick(x, y, camera, section.plane, section.currentCut, (position, cursor) => {
@@ -310,12 +323,15 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       if (event.button === 2 && groups.length) menuAction.current(groups, event.clientX, event.clientY);
     };
     const cancel = () => { origin = null; };
+    const auxiliary = (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); };
+    canvas.addEventListener('auxclick', auxiliary);
     canvas.addEventListener('pointerdown', begin);
     canvas.addEventListener('pointermove', move);
     canvas.addEventListener('pointerup', pick);
     canvas.addEventListener('pointercancel', cancel);
     return () => {
       sizeObserver.disconnect();
+      canvas.removeEventListener('auxclick', auxiliary);
       canvas.removeEventListener('pointerdown', begin);
       canvas.removeEventListener('pointermove', move);
       canvas.removeEventListener('pointerup', pick);
@@ -374,11 +390,14 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       const highlighted = groups.some((group) => selected.has(group));
       const hasBoundary = groups.some((group) => boundaryGroups.has(group));
       const hasFocus = groups.some((group) => focusGroups.has(group));
-      if (face.material.vertexColors !== orientationMode) {
-        face.material.vertexColors = orientationMode;
+      const useColors = orientationMode || !!focusedGrain;
+      const base = hasFocus ? BOUNDARY_FOCUS_COLOR.getStyle() : highlighted ? SELECTED_COLOR : face.userData.base;
+      colorGrains(face.geometry, face.userData.grains, colors, orientationMode, focusedGrain, base, UNASSIGNED_COLOR);
+      if (face.material.vertexColors !== useColors) {
+        face.material.vertexColors = useColors;
         face.material.needsUpdate = true;
       }
-      face.material.color.set(orientationMode ? '#ffffff' : hasFocus ? BOUNDARY_FOCUS_COLOR : highlighted ? SELECTED_COLOR : face.userData.base);
+      face.material.color.set(useColors ? '#ffffff' : base);
       if (hasBoundary && !highlighted && !orientationMode) {
         face.material.color.lerp(BOUNDARY_FACE_COLOR, 0.55);
       }
@@ -386,9 +405,9 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       face.material.emissiveIntensity = hasFocus ? 0.32 : orientationMode && hasBoundary ? 0.30 : 0;
       face.userData.edgeMaterial.color.set(orientationMode && highlighted && !hasFocus ? SELECTED_COLOR : EDGE_COLOR);
     });
-    cut.current?.highlight(orientationMode);
+    cut.current?.highlight(orientationMode, focusedGrain);
     draw.current();
-  }, [highlightedGroups, data, orientationMode, displayAxes, boundaries, focusedBoundaries, showBoundaryFaces]);
+  }, [highlightedGroups, data, colors, focusedGrain, orientationMode, displayAxes, boundaries, focusedBoundaries, showBoundaryFaces]);
 
   const selectionLabel = highlightedGroups.join(', ');
   const canvasLabel = measuring ? t(pointA && !pointB ? 'rulerPickB' : 'rulerPickA') : meshLabel;
@@ -397,12 +416,15 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
   }, [data, canvasLabel]);
 
   return <section className="viewport" aria-label={t('meshView')} onKeyDown={(event) => {
-    if (event.key !== 'Escape' || !measuring || event.defaultPrevented) return;
-    setMeasuring(false);
-    clearRuler();
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (measuring) { setMeasuring(false); clearRuler(); }
+    else if (focusedGrain) onFocusGrain(null);
   }}>
     <div className="viewport-toolbar">
       <div className="viewport-label"><Box size={16}/> <span>{t('mesh')}</span>{selectionLabel && <span className="selected-tag" title={selectionLabel}>{selectionLabel}</span>}</div>
+      {focusedGrain && <button className="grain-focus-tag" type="button" onClick={() => onFocusGrain(null)}
+        aria-label={t('clearGrainFocus') + ' ' + focusedGrain} title={t('clearGrainFocus')}>
+        {focusedGrain}<X size={13}/></button>}
       {data && !unavailable && <div className="viewport-tools">
         <div className="orientation-controls">
           <label className="orientation-toggle" title={legend.length ? undefined : t('noGrainOrientations')}>
@@ -418,7 +440,7 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       </div>}
     </div>
     <div className={measuring ? 'canvas-host measuring' : 'canvas-host'} ref={host}/>
-    <canvas className="crystal-axes" ref={grainAxes} hidden={!displayAxes || unavailable} aria-hidden="true"/>
+    <canvas className="crystal-axes" ref={grainAxes} hidden={(!displayAxes && !focusedGrain) || unavailable} aria-hidden="true"/>
     <canvas className="ruler-overlay" ref={rulerOverlay} hidden={!measuring || unavailable} aria-hidden="true"/>
     <LaboratoryAxes canvas={labAxes} hidden={!data?.surface.length || unavailable}/>
     {!data && <div className="empty-view"><Box size={56} strokeWidth={0.85}/><p>{t('emptyMesh')}</p></div>}
@@ -471,9 +493,11 @@ export default function MeshView({ data, project, mesh, configurationId, boundar
       <p>{t('bungeAngles')}</p>
       <ul aria-label={t('grainOrientations')}>
         {legend.map(({ group, angles, color }) => <li key={group}>
+          <button type="button" className="grain-legend-button" aria-pressed={focusedGrain === group} aria-label={group}
+            onClick={() => { anchor.current = null; onFocusGrain(focusedGrain === group ? null : group); }}>
           <span className="orientation-swatch" style={{ backgroundColor: color }} aria-hidden="true"/>
           <span className="orientation-group" title={group}>{group}</span>
-          <span className="orientation-angles">{angles.map((angle) => `${number.format(angle * 180 / Math.PI)}°`).join(' · ')}</span>
+          <span className="orientation-angles">{angles.map((angle) => `${number.format(angle * 180 / Math.PI)}°`).join(' · ')}</span></button>
         </li>)}
         {hasUnassigned && <li><span className="orientation-swatch" style={{ backgroundColor: UNASSIGNED_COLOR }} aria-hidden="true"/>
           <span>{t('noFacetOrientation')}</span></li>}

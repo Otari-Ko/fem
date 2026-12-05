@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { colorGrains } from './GrainHighlight';
 import type { Point } from './api';
 import { prepareSection, type SectionAxis, type SectionMesh } from './MeshSection';
 
@@ -19,6 +20,8 @@ export function createSectionScene(model: THREE.Group, exterior: THREE.Material[
   let prepared: { mesh: SectionMesh; axis: SectionAxis; cut: ReturnType<typeof prepareSection> } | undefined;
   let samples = new Map<string, Point[]>();
   let enabled = false;
+  let colored = false;
+  let selection: string | null = null;
   let currentCut: SectionCut | null = null;
 
   function update(settings: SectionCut | null) {
@@ -39,21 +42,11 @@ export function createSectionScene(model: THREE.Group, exterior: THREE.Material[
       prepared = { mesh, axis, cut: prepareSection(mesh, axis) };
     }
     const frame = prepared.cut(position);
-    const colors = mesh.groups.map((group) => new THREE.Color((group && palette.get(group)) || unassigned));
-    const vertexColors = new Float32Array(frame.vertices.length);
-    for (const [triangle, region] of frame.regions.entries()) {
-      const { r, g, b } = colors[region];
-      for (let vertex = 0; vertex < 3; vertex++) {
-        const index = triangle * 9 + vertex * 3;
-        vertexColors[index] = r;
-        vertexColors[index + 1] = g;
-        vertexColors[index + 2] = b;
-      }
-    }
+    cap.userData.grains = frame.regions.map(region => mesh.groups[region]);
     cap.geometry.dispose();
     cap.geometry = new THREE.BufferGeometry();
     cap.geometry.setAttribute('position', new THREE.Float32BufferAttribute(frame.vertices, 3));
-    cap.geometry.setAttribute('color', new THREE.BufferAttribute(vertexColors, 3));
+    colorGrains(cap.geometry, cap.userData.grains, palette, colored, selection, '#91afbe', unassigned);
     outlines.geometry.dispose();
     outlines.geometry = new THREE.BufferGeometry();
     outlines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(frame.edges, 3));
@@ -65,11 +58,16 @@ export function createSectionScene(model: THREE.Group, exterior: THREE.Material[
     cap.visible = frame.vertices.length > 0;
   }
 
-  function highlight(colored: boolean) {
-    if (material.vertexColors === colored) return;
-    material.vertexColors = colored;
-    material.color.set(colored ? '#ffffff' : '#91afbe');
-    material.needsUpdate = true;
+  function highlight(showColors: boolean, selected: string | null) {
+    colored = showColors;
+    selection = selected;
+    if (cap.userData.grains) colorGrains(cap.geometry, cap.userData.grains, palette, colored, selected, '#91afbe', unassigned);
+    const vertexColors = colored || !!selected;
+    if (material.vertexColors !== vertexColors) {
+      material.vertexColors = vertexColors;
+      material.color.set(vertexColors ? '#ffffff' : '#91afbe');
+      material.needsUpdate = true;
+    }
   }
 
   return {

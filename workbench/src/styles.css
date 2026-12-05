@@ -571,3 +571,22 @@ dialog::backdrop { background: #0e1a24bd; }
 
 .configuration-size-fields > .parameter-field { display: grid; align-content: space-between; gap: 3px; }
 .configuration-size-fields input[readonly] { color: var(--hint); }
+
+.rve, .rve-pane { display: grid; gap: 14px; }
+.rve-pane p { margin: 0; line-height: 1.5; }
+.rve-switch, .rve-line { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.rve-switch { border-bottom: 1px solid var(--edge); padding-bottom: 12px; }
+.rve-switch [aria-pressed=true] { border-color: var(--accent); color: var(--accent); }
+.rve-line label { display: grid; gap: 4px; }
+.rve-line input { width: 140px; }
+.rve table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rve :is(th, td) { padding: 5px 4px; text-align: right; border-bottom: 1px solid var(--edge); }
+.rve th:first-child, .rve caption { text-align: left; }
+.rve caption { font-weight: 600; padding-bottom: 6px; }
+.rve-table { max-height: 42vh; overflow: auto; }
+.rve-table input { width: 100%; min-width: 5em; }
+.rve-pane > button { justify-self: start; }
+.grain-focus-tag { pointer-events: auto; display: inline-flex; align-items: center; gap: 5px; background: #373529; border: 1px solid #d5af62; color: #ffe09a; padding: 3px 6px; border-radius: 4px; font: 11px var(--mono); max-width: 42%; overflow-wrap: anywhere; }
+.grain-legend-button { display: flex; align-items: center; gap: 7px; width: 100%; padding: 2px 3px; border: 1px solid transparent; border-radius: 3px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.grain-legend-button[aria-pressed=true] { border-color: #d7ae5b; background: #3e392b; }
+.grain-legend-button:hover, .grain-legend-button:focus-visible { background: #354451; }

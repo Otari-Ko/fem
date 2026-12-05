@@ -4,6 +4,7 @@ import { Activity, Box, Braces, Check, CircleAlert, FileBox, FileInput, FolderOp
   LoaderCircle, MessageSquare, PanelLeftClose, Pencil, Play, Plus, RefreshCw, ScanLine, Settings2, SplitSquareHorizontal, Square, Timer, Trash2, Undo2, X } from 'lucide-react';
 import { AGENT_PROTOCOL, api, choosePath, startProjectBatch, startProjectRun, type Amplitude, type Boundary, type CadRefinement, type GrainSizeDistribution, type Preview, type Project, type Run, type RunTimeEstimate, type Settings } from './api';
 import MeshView from './MeshView';
+import PeriodicRve from './PeriodicRve';
 import Dropdown from './Dropdown';
 import AmplitudeEditor from './AmplitudeEditor';
 import { updateCurve, updateCurveReference, type CurveChange } from './curveEditing';
@@ -19,7 +20,7 @@ import { Chat, ExtensionsPanel, Modal, Properties, Runs, SettingsPanel, type Act
 import './styles.css';
 
 type View = 'mesh' | 'json' | 'runs';
-type Dialog = 'new' | 'cube' | 'cad' | 'refinement' | 'settings' | 'extensions' | 'amplitude' | 'inclusion' | 'grains' | 'grain-configurations' | null;
+type Dialog = 'new' | 'cube' | 'cad' | 'refinement' | 'settings' | 'extensions' | 'amplitude' | 'inclusion' | 'grains' | 'grain-configurations' | 'periodic-rve' | null;
 type GroupMenuPosition = { groups: string[]; x: number; y: number; revision: number; project: string };
 type FaceTarget = { group: string; revision: number; project: string };
 
@@ -46,6 +47,8 @@ function App() {
   const [chatOpen, setChatOpen] = useState(true);
   const chatToggle = useRef<HTMLButtonElement>(null);
   const snapshotVersion = useRef(0);
+  const focusWrites = useRef(Promise.resolve());
+  const savingFocus = useRef(0);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [curveChange, setCurveChange] = useState<CurveChange>();
   const [editedCurve, setEditedCurve] = useState<{ name: string; curve: Amplitude }>();
@@ -142,7 +145,7 @@ function App() {
     let cancelled = false;
     let reading = false;
     const timer = window.setInterval(async () => {
-      if (reading || document.hidden) return;
+      if (reading || document.hidden || savingFocus.current) return;
       const version = snapshotVersion.current;
       try {
         reading = true;
@@ -235,6 +238,19 @@ function App() {
   }
   const perform: Action = (action, args = {}, feedback) => handle(action,
     action === 'send_chat' ? { ...args, group: selected } : args, feedback);
+
+  function focusGrain(group: string | null) {
+    if (!project?.mesh) return;
+    const { path, revision, mesh } = project;
+    snapshotVersion.current++;
+    savingFocus.current++;
+    setProject(current => current?.path === path && current.mesh === mesh ? { ...current, preview_grain: group } : current);
+    focusWrites.current = focusWrites.current.then(async () => {
+      try { await api('select_preview_grain', { project: path, revision, group }); }
+      catch (error) { show(String(error), true); }
+      finally { savingFocus.current--; }
+    });
+  }
 
   async function stopRun() {
     if (!path || !activeRun || stoppingRun) return;
@@ -360,6 +376,8 @@ function App() {
             onClick={() => void perform('subdivide_mesh', { revision: project.revision }, t('meshSubdivided'))}>
             <Layers3 size={16}/> {t('subdivideMesh')}
           </button>}
+          {project.summary?.dimension === 3 && <button className="button" disabled={!!pending}
+            onClick={() => { setMessage(undefined); setDialog('periodic-rve'); }}><Box size={16}/> {t('periodicRve')}</button>}
           {canRepartition && <button className="button" disabled={!!pending} onClick={() => {
             setMessage(undefined);
             setDialog('grains');
@@ -372,6 +390,7 @@ function App() {
           </button>}
           <button className="button tint" disabled={!!pending} onClick={() => setDialog('cube')}><Plus size={16}/> {t('gmshCube')}</button>
         </div></header><MeshView key={project.path} data={preview} project={project.path} mesh={project.mesh}
+          focusedGrain={project.preview_grain ?? null} onFocusGrain={focusGrain}
           configurationId={activeConfiguration?.id} boundaries={boundaries} focusedBoundaries={focusedBoundaries}
           showBoundary={showBoundary} highlightedGroups={highlightedGroups}
           onSelect={selectMeshGroup} onGroupMenu={showGroupMenu}/></>}
@@ -450,6 +469,11 @@ function App() {
     {dialog === 'cube' && <Modal title={t('gmshCubeDialog')} close={() => { setDialog(null); setMessage(undefined); }} error={message?.error ? message.text : undefined}><Cube onGenerate={async (size, divisions) => {
       if (await perform('cube', { size, divisions }, t('generatedMesh'))) setDialog(null);
     }}/></Modal>}
+    {dialog === 'periodic-rve' && project && <Modal title={t('periodicRve')} close={() => {
+      setDialog(null); setMessage(undefined);
+    }} error={message?.error ? message.text : undefined}>
+      <PeriodicRve project={project} perform={perform} disabled={!!pending}/>
+    </Modal>}
     {dialog === 'grain-configurations' && project && <Modal title={t('grainConfigurations')} close={() => {
       setDialog(null);
       setMessage(undefined);

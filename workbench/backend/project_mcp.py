@@ -398,6 +398,37 @@ def set_grain_parameters(revision: int, group: str, elastic_scale: StrictFloat |
 
 
 @mcp.tool(annotations=LOCAL)
+def select_preview_grain(revision: int, group: str | None = None) -> dict:
+    """Highlight one physical grain and its initial crystal axes in the Workbench mesh viewport and section. Use its exact volume group name and revision from inspect_case. Pass null to clear. This changes only the preview selection. inspect_case returns preview_grain."""
+    return call('select_preview_grain', revision=revision, group=group)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def inspect_periodic_rve(tolerance: Positive | None = None) -> dict:
+    """Check translation-only tiling on X, Y and Z for Tet4/Hex8. Matches nodes, facets and physical grain labels across seams, edges and corners. Uses the periodic BC tolerance when omitted. Returns per-axis counts, maximum gap and how many boundary coordinates need aligning. nonuniform_grains lists crossing crystals without a uniform Bunge frame, e.g. a cylindrical field. Report those when checking orientation continuity."""
+    return call('inspect_periodic_rve', tolerance=tolerance)
+
+
+@mcp.tool(annotations=LOCAL)
+def align_periodic_rve(revision: int, tolerance: Positive | None = None) -> dict:
+    """Align the matched periodic boundary nodes of the active cell in a project copy. Reject ambiguous pairs, different facet connectivity or grain labels and nonpositive element Jacobians. Retains loads, connectivity and orientations. No periodic BC is added."""
+    return call('align_periodic_rve', revision=revision, tolerance=tolerance)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def inspect_grain_texture() -> dict:
+    """Read initial Bunge angles in degrees for each physical crystal grain. A null means the current orientation is not a uniform Bunge rotation."""
+    return call('inspect_grain_texture')
+
+
+@mcp.tool(annotations=LOCAL)
+def set_grain_texture(revision: int, seed: Annotated[int, Field(ge=0, le=4294967295)] | None = None,
+                      degrees: dict[str, OrientationVector] | None = None) -> dict:
+    """Set one initial rotation per physical grain, also used by every translated copy. Supply either a seed for uniform random rotations or a complete mapping of grain names to Bunge (phi1,Phi,phi2) in DEGREES. For editing individual entries read inspect_grain_texture first. Keeps mesh and material constants."""
+    return call('set_grain_texture', revision=revision, seed=seed, degrees=degrees)
+
+
+@mcp.tool(annotations=LOCAL)
 def set_material_orientation(revision: int, material: str, orientation: MaterialOrientation) -> dict:
     """Set orientation for an entire existing material. Use its exact name and revision from inspect_case. Example Bunge orientation: {type:'euler_bunge', angles:[0,0.1745329252,0]} for +10 degrees about X. Example cylindrical orientation: {type:'cylindrical', axis:'X', origin:[0,1.5,0]}. Replaces a previous orientation or CSV binding for this material. Returns the saved orientation."""
     return call('set_material_orientation', revision=revision, material=material,

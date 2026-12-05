@@ -21,7 +21,7 @@ from cad_recipe import CadGrainSplit, FreeCadRecipe, InclusionMaterial
 from freecad_model import create_freecad_model
 from mesh_boundary import boundary_markers
 from paraview_options import ExportOptions, ViewOptions
-from project import (apply_boundary_conditions, cad_meshing, case_revisions, create_project, edit_active_mesh, estimate_run, generate_grain_configurations, grain_configurations, inspect_boundary_groups, list_runs, load_settings, mesh_data, mesh_dimensions, mesh_nodal_mass, mesh_preview, mesh_section,
+from project import (preview_grain, select_preview_grain, inspect_grain_texture, periodic_mesh, set_grain_texture, apply_boundary_conditions, cad_meshing, case_revisions, create_project, edit_active_mesh, estimate_run, generate_grain_configurations, grain_configurations, inspect_boundary_groups, list_runs, load_settings, mesh_data, mesh_dimensions, mesh_nodal_mass, mesh_preview, mesh_section,
                      open_project, open_result, orient_voxel_layers, paraview_command, preview_result, project_state, recent_projects, refine_cad_mesh, rename_surface_group,
                      rename_surface_groups, remove_grain_configuration, replace_input, restore_cad_surface_names, run_status, save_case, split_cad_grains,
                      save_settings, save_grain_configuration, save_zai_key, select_grain_configuration, saved_zai_key, set_grain_parameters, set_material_orientation, set_material_orientations, set_material_rotations,
@@ -31,7 +31,7 @@ from reference import project_reference
 from zai_models import MODELS, REASONING_OUTPUT_TOKENS
 
 
-AGENT_ACTIONS = {'inspect_case', 'mesh_nodal_mass', 'inspect_mesh_dimensions', 'list_case_revisions', 'undo_case', 'cube', 'generate_mesh', 'generate_cad_mesh', 'create_freecad_model', 'import_mesh', 'import_cad_mesh', 'refine_cad_mesh',
+AGENT_ACTIONS = {'select_preview_grain', 'inspect_grain_texture', 'inspect_periodic_rve', 'align_periodic_rve', 'set_grain_texture', 'inspect_case', 'mesh_nodal_mass', 'inspect_mesh_dimensions', 'list_case_revisions', 'undo_case', 'cube', 'generate_mesh', 'generate_cad_mesh', 'create_freecad_model', 'import_mesh', 'import_cad_mesh', 'refine_cad_mesh',
                  'subdivide_mesh', 'rename_surface_group', 'rename_surface_groups', 'restore_cad_surface_names', 'split_surface',
                  'remove_duplicate_surface_group',
                  'set_boundary', 'apply_boundary_conditions', 'save_case', 'orient_voxel_layers', 'split_cad_grains',
@@ -43,7 +43,7 @@ AGENT_ACTIONS = {'inspect_case', 'mesh_nodal_mass', 'inspect_mesh_dimensions', '
                  'analyze_field', 'prepare_voxel_shear_patch', 'analyze_voxel_shear_patch',
                  'log_tail', 'open_result', 'paraview_status', 'paraview_update', 'paraview_export',
                  'paraview_export_status'}
-AGENT_PROTOCOL = 26
+AGENT_PROTOCOL = 27
 
 
 def trimmed_mesh(project: Path, state: dict) -> dict | None:
@@ -58,7 +58,7 @@ def snapshot(project: Path) -> dict:
     return {
         **state, 'grain_configurations': grain_configurations(state), 'path': str(project), 'summary': trimmed_mesh(project, state), 'undo_revision': undo_revision(state),
         'runs': list_runs(project), 'skills': skills(project), 'chat': read_chat(project),
-        'cad_meshing': cad_meshing(project, state),
+        'preview_grain': preview_grain(project, state), 'cad_meshing': cad_meshing(project, state),
     }
 
 
@@ -137,7 +137,7 @@ class Service(ThreadingHTTPServer):
             return {'case': state['case'], 'revision': state['revision'], 'mesh': trimmed_mesh(project, state),
                     'boundary_groups': inspect_boundary_groups(state), 'grain_configurations': grain_configurations(state),
                     'mesh_source': state.get('source'),
-                    'cad_meshing': cad_meshing(project, state), 'runs': list_runs(project)[:3],
+                    'preview_grain': preview_grain(project, state), 'cad_meshing': cad_meshing(project, state), 'runs': list_runs(project)[:3],
                     'undo_revision': undo_revision(state), 'last_action': state.get('_history', {}).get('action')}
         if action == 'list_case_revisions':
             return case_revisions(project, args.get('limit', 12), args.get('before_revision'))
@@ -208,6 +208,16 @@ class Service(ThreadingHTTPServer):
         if action == 'save_case':
             save_case(project, args['case'], args['revision'], split_orientation_tables=not desktop)
             return snapshot(project) if desktop else {'revision': project_state(project)['revision']}
+        if action == 'select_preview_grain':
+            return select_preview_grain(project, args['revision'], args.get('group'))
+        if action == 'inspect_periodic_rve':
+            return periodic_mesh(project, args.get('tolerance'))
+        if action == 'align_periodic_rve':
+            return periodic_mesh(project, args.get('tolerance'), align=True, revision=args['revision'])
+        if action == 'inspect_grain_texture':
+            return inspect_grain_texture(project)
+        if action == 'set_grain_texture':
+            return set_grain_texture(project, args['revision'], args.get('seed'), args.get('degrees'))
         if action == 'set_grain_parameters':
             return set_grain_parameters(project, args['revision'], args['group'], args.get('elastic_scale'), args.get('params'))
         if action == 'set_material_orientation':

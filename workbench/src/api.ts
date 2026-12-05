@@ -4,7 +4,7 @@ import { storedLanguage, translate, type Language } from './language';
 
 export type ReasoningEffort = 'low' | 'high' | 'max';
 export type ZaiModel = { id: string; label: string; billing: 'free' | 'paid'; reasoning_efforts?: ReasoningEffort[] };
-export const AGENT_PROTOCOL = 26;
+export const AGENT_PROTOCOL = 27;
 
 export type Settings = {
   fem_root: string; solver: string; gmsh: string; paraview: string; dsh: string;
@@ -79,7 +79,7 @@ export type Extension = {
 };
 export type ProjectLink = { name: string; path: string };
 export type Project = ProjectLink & {
-  source?: string; revision: number; mesh: string | null; case: Case | null;
+  preview_grain?: string | null; source?: string; revision: number; mesh: string | null; case: Case | null;
   undo_revision?: number | null;
   grain_configurations?: { active: string | null; items: GrainConfiguration[] };
   summary: MeshSummary | null; runs: Run[]; skills: { name: string; description: string }[];

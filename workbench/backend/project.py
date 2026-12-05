@@ -14,6 +14,7 @@ import math
 import os
 from pathlib import Path
 import re
+import random
 import shutil
 import subprocess
 import tempfile
@@ -29,6 +30,7 @@ from cad_mesh import cad_surface_memberships, generate_cad, mesh_imported_cad
 from cad_recipe import AddGrains, CadGrainSplit, CadMeshOptions, CadModel, CadRecipe, ConfiguredMeshGrains, CrystalParameters, InclusionMaterial, InclusionShape, MeshGrains, RemoveDuplicateSurface, SineCut, SurfacePartition
 from locale_messages import tr
 from mesh import SIMPLEX_NAMES, describe_mesh, duplicate_surface_groups, element_edge_lengths, generate_cube, import_mesh, partition_voxel_layers, remove_duplicate_surface_group, section_mesh, split_voxel_layers, subdivide_hex8, write_surface_names
+from periodic_rve import audit as audit_rve, write_aligned
 from mesh_mass import mass_report
 from mesh_edits import apply_grain_layout, edit_hex_mesh
 from surface_partition import partition_surface
@@ -490,12 +492,32 @@ def grain_orientations(project: Path, case: dict, groups: list[str]) -> dict:
     return orientations
 
 
+def preview_grain(project: Path, state: dict) -> str | None:
+    try:
+        selection = read_json(project / 'preview-grain.json')
+    except FileNotFoundError:
+        return None
+    return selection['group'] if selection.get('mesh') == state['mesh'] else None
+
+
+def select_preview_grain(project: Path, revision: int, group: str | None) -> dict:
+    with PROJECT_LOCK:
+        state = _configuration_state(project, revision)
+        mesh = mesh_data(project, state)
+        names = {item['name'] for item in mesh['groups'] if item['dimension'] == 3}
+        if group is not None and group not in names:
+            raise ValueError(tr(f'Зерна «{group}» нет в текущей сетке.', f'Grain "{group}" is absent from the current mesh.'))
+        selection = {'mesh': state['mesh'], 'group': group}
+        write_json(project / 'preview-grain.json', selection)
+        return selection
+
+
 def mesh_preview(project: Path) -> dict:
     state = project_state(project)
     mesh = mesh_data(project, state)
     groups = [group['name'] for group in mesh['groups'] if group['dimension'] == 3]
     orientations = grain_orientations(project, state['case'], groups)
-    if not orientations:
+    if not groups:
         return {**mesh, **surface_catalog(project, state, mesh)}
     mesh = mesh_data(project, state, with_volume_groups=True)
     return {**mesh, **surface_catalog(project, state, mesh), 'grain_orientations': orientations}
@@ -1412,7 +1434,7 @@ def _sync_grain_configurations(project: Path, state: dict, previous: dict, actio
     if state['mesh'] != previous['mesh']:
         if action in SURFACE_ACTIONS:
             ensemble['surface_mesh'] = state['mesh']
-        elif action not in GRAIN_LAYOUT_ACTIONS:
+        elif action not in GRAIN_LAYOUT_ACTIONS and action != 'align_periodic_rve':
             # A new topology starts a new ensemble. The prior one remains in Undo.
             del state['grain_configurations']
             return
@@ -1774,6 +1796,109 @@ def save_case(project: Path, case: dict, revision: int, *, split_orientation_tab
             if directory is not None:
                 shutil.rmtree(directory)
             raise
+
+
+def _crystal_groups(project: Path, state: dict) -> dict:
+    groups = _volume_names(mesh_data(project, state))
+    materials = state['case']['materials']
+    return {grain: owner for grain, owner in sorted(_material_owners(materials, groups).items())
+            if materials[owner]['type'] == 'crystal_plasticity'}
+
+
+def inspect_grain_texture(project: Path) -> dict:
+    state = project_state(project)
+    groups = _crystal_groups(project, state)
+    orientations = grain_orientations(project, state['case'], list(groups))
+    return {'revision': state['revision'], 'degrees': {
+        group: list(map(math.degrees, orientations[group])) if group in orientations else None for group in groups}}
+
+
+def set_grain_texture(project: Path, revision: int, seed=None, degrees=None) -> dict:
+    with PROJECT_LOCK:
+        state = _configuration_state(project, revision)
+        owners = _crystal_groups(project, state)
+        if not owners or (seed is None) == (degrees is None):
+            raise ValueError(tr('Для зёрен модели пластичности кристаллов задайте либо seed, либо таблицу углов.',
+                                'For crystal-plasticity grains provide either a seed or a table of angles.'))
+        if seed is not None:
+            if type(seed) is not int or not 0 <= seed <= 2**32-1:
+                raise ValueError(tr('Seed должен быть целым от 0 до 4294967295.', 'Seed must be an integer from 0 to 4294967295.'))
+            rng = random.Random(seed)
+            angles = {group: [math.tau*rng.random(), math.acos(rng.uniform(-1, 1)), math.tau*rng.random()]
+                      for group in owners}
+        else:
+            if not isinstance(degrees, dict) or set(degrees) != set(owners) or any(
+                    _bunge_angles(row) is None for row in degrees.values()):
+                raise ValueError(tr('Для каждого физического зерна нужны три конечных угла Бунге в градусах.',
+                                    'Each physical grain requires three finite Bunge angles in degrees.'))
+            previous = grain_orientations(project, state['case'], list(owners))
+            angles = {}
+            for group, row in degrees.items():
+                current = previous.get(group)
+                angles[group] = (list(current) if current and list(map(math.degrees, current)) == list(row)
+                                 else list(map(math.radians, row)))
+        tables = defaultdict(dict)
+        for group, owner in owners.items():
+            tables[owner][group] = angles[group]
+        directory = project / 'inputs' / uuid.uuid4().hex
+        try:
+            for index, (owner, table) in enumerate(tables.items()):
+                if len(table) == 1:
+                    orientation = {'type': 'euler_bunge', 'angles': next(iter(table.values()))}
+                else:
+                    directory.mkdir(exist_ok=True)
+                    path = directory / f'orientations-{index}.csv'
+                    with path.open('w', encoding='utf-8', newline='') as stream:
+                        stream.write(BUNGE_HEADER + '\n')
+                        csv.writer(stream).writerows((group, *row) for group, row in table.items())
+                    orientation = {'type': 'euler_bunge', 'file': str(path.relative_to(project))}
+                state['case']['materials'][owner]['orientation'] = orientation
+            save_case(project, state['case'], revision, action='set_grain_texture')
+        except Exception:
+            if directory.exists():
+                shutil.rmtree(directory)
+            raise
+        return {'revision': revision + 1, 'seed': seed, 'degrees': {
+            group: list(map(math.degrees, row)) for group, row in angles.items()}}
+
+
+def periodic_mesh(project: Path, tolerance=None, *, align=False, revision=None) -> dict:
+    with PROJECT_LOCK:
+        state = _configuration_state(project, revision) if align else project_state(project)
+        if not state['mesh']:
+            raise ValueError(tr('Сначала добавьте объёмную сетку.', 'Add a volume mesh first.'))
+        source = within_project(project, state['mesh'])
+        if tolerance is None:
+            tolerance = next((row.get('tolerance') for row in state['case']['boundary_conditions']['boundary']
+                              if row['kind'] == 'periodic'), None)
+        report, updates = audit_rve(source, tolerance)
+        crystal = set(_crystal_groups(project, state)).intersection(report['grains'])
+        uniform = grain_orientations(project, state['case'], sorted(crystal))
+        nonuniform = sorted(crystal.difference(uniform))
+        if not align or not updates:
+            return {**report, 'nonuniform_grains': nonuniform, 'revision': state['revision']}
+        directory = project / 'inputs' / uuid.uuid4().hex
+        directory.mkdir()
+        aligned = directory / 'mesh.msh'
+        try:
+            minimum = write_aligned(source, aligned, updates)
+            verified, remaining = audit_rve(aligned, report['tolerance'])
+            if remaining:
+                raise ValueError(tr('После выравнивания остались несовпадающие узлы.',
+                                    'Nodes still differ after alignment.'))
+            for attachment in source.parent.iterdir():
+                if attachment.is_file() and attachment != source:
+                    shutil.copy2(attachment, directory / attachment.name)
+            state['mesh'] = state['case']['mesh']['path'] = str(aligned.relative_to(project))
+            validation = validate_case(project, state)
+            if not validation['valid']:
+                raise ValueError(' '.join(validation['issues']))
+            store_state(project, state, action='align_periodic_rve')
+        except Exception:
+            shutil.rmtree(directory)
+            raise
+        return {**verified, 'nonuniform_grains': nonuniform, 'revision': state['revision'], 'aligned_nodes': len(updates),
+                'previous_max_gap': report['max_gap'], 'minimum_jacobian': minimum}
 
 
 def set_material_orientation(project: Path, revision: int, material: str, orientation: dict) -> dict:

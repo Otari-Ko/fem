@@ -49,6 +49,7 @@
       "../backend/paraview_options.py": "backend/paraview_options.py",
       "../backend/paraview_scene.py": "backend/paraview_scene.py",
       "../backend/paraview_session.py": "backend/paraview_session.py",
+      "../backend/periodic_rve.py": "backend/periodic_rve.py",
       "../backend/project.py": "backend/project.py",
       "../backend/project_mcp.py": "backend/project_mcp.py",
       "../backend/server.py": "backend/server.py",

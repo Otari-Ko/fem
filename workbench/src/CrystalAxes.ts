@@ -9,6 +9,8 @@ const LAB_WIDTH = 86;
 const LAB_HEIGHT = 80;
 const SAMPLES_PER_GRAIN = 24;
 
+export type GrainAnchor = { group: string; point: Vector3; cut: boolean };
+
 export function crystalBasis([phi1, phi, phi2]: [number, number, number]) {
   // Active crystal-to-laboratory rotation, as in the FEM input.
   const rotation = new Matrix4().makeRotationZ(phi1)
@@ -38,10 +40,10 @@ function grainMarkers(data: Preview) {
 }
 
 function drawTriad(ctx: CanvasRenderingContext2D, x: number, y: number, axes: Vector3[],
-  camera: Camera, length: number, suffix: string) {
+  camera: Camera, length: number, suffix: string, emphasized = false) {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.font = emphasized ? '700 14px system-ui, sans-serif' : '600 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
@@ -72,10 +74,10 @@ function drawTriad(ctx: CanvasRenderingContext2D, x: number, y: number, axes: Ve
       labelY = y - 10;
     }
     ctx.strokeStyle = '#101a23';
-    ctx.lineWidth = 5;
+    ctx.lineWidth = emphasized ? 7 : 5;
     ctx.stroke();
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = emphasized ? 3.5 : 2;
     ctx.stroke();
     ctx.lineWidth = 3.5;
     ctx.strokeStyle = '#101a23';
@@ -108,15 +110,18 @@ export function createAxesOverlay(data: Preview, model: Group, faces: Mesh[],
     }
   }
 
-  function draw(camera: Camera, showCrystalAxes: boolean, plane?: Plane, cap?: Mesh, cutSamples?: ReadonlyMap<string, Point[]>) {
+  function draw(camera: Camera, showCrystalAxes: boolean, selected: string | null, clicked: GrainAnchor | null, plane?: Plane, cap?: Mesh, cutSamples?: ReadonlyMap<string, Point[]>) {
     if (labContext) {
       labContext.clearRect(0, 0, LAB_WIDTH, LAB_HEIGHT);
       drawTriad(labContext, LAB_WIDTH / 2, LAB_HEIGHT / 2, AXES, camera, 24, '');
     }
-    if (!showCrystalAxes || !grainContext || !width || !height) return;
+    if (!grainContext || !width || !height) return;
     grainContext.clearRect(0, 0, width, height);
     const occluders = cap?.visible ? [cap, ...faces] : faces;
-    for (const { group, axes } of bases) {
+    const ordered = selected ? [...bases.filter(b => b.group !== selected), ...bases.filter(b => b.group === selected)] : bases;
+    for (const { group, axes } of ordered) {
+      const emphasized = group === selected;
+      if (!showCrystalAxes && !emphasized) continue;
       const points = [...(cutSamples?.get(group)?.map((point) => new Vector3(...point)) ?? []), ...(markers.get(group) ?? [])];
       const candidates = points.map((point) => {
         const world = point.clone().applyMatrix4(model.matrixWorld);
@@ -124,9 +129,16 @@ export function createAxesOverlay(data: Preview, model: Group, faces: Mesh[],
         return { world, ndc };
       }).filter(({ world, ndc }) => Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && Math.abs(ndc.z) <= 1
         && (!plane || plane.distanceToPoint(world) >= -1e-6));
-      if (!candidates.length) continue;
-      const center = candidates.reduce((sum, { ndc }) => sum.add(ndc), new Vector3()).divideScalar(candidates.length);
+      const center = candidates.reduce((sum, { ndc }) => sum.add(ndc), new Vector3()).divideScalar(Math.max(1, candidates.length));
       candidates.sort((a, b) => a.ndc.distanceToSquared(center) - b.ndc.distanceToSquared(center));
+      if (emphasized && clicked?.group === group) {
+        const world = clicked.point.clone().applyMatrix4(model.matrixWorld);
+        const ndc = world.clone().project(camera);
+        const visibleSide = !plane || plane.distanceToPoint(world) >= -1e-6;
+        const onCap = !clicked.cut || plane && Math.abs(plane.distanceToPoint(world)) < 1e-6;
+        if (visibleSide && onCap && Math.abs(ndc.x) < 1 && Math.abs(ndc.y) < 1 && Math.abs(ndc.z) <= 1)
+          candidates.unshift({ world, ndc });
+      }
       const anchor = candidates.find(({ world }) => {
         direction.subVectors(world, camera.position);
         ray.far = direction.length() - 0.0001;
@@ -140,7 +152,18 @@ export function createAxesOverlay(data: Preview, model: Group, faces: Mesh[],
       if (anchor) {
         const x = (1 + anchor.ndc.x) * width / 2;
         const y = (1 - anchor.ndc.y) * height / 2;
-        drawTriad(grainContext, x, y, axes, camera, 31, 'c');
+        grainContext.save();
+        if (emphasized) {
+          grainContext.beginPath();
+          grainContext.arc(x, y, 13, 0, Math.PI * 2);
+          grainContext.fillStyle = '#17232ee0';
+          grainContext.fill();
+          grainContext.strokeStyle = '#ffe29a';
+          grainContext.lineWidth = 2.5;
+          grainContext.stroke();
+        } else if (selected) grainContext.globalAlpha = .38;
+        drawTriad(grainContext, x, y, axes, camera, emphasized ? 49 : 31, 'c', emphasized);
+        grainContext.restore();
       }
     }
   }
