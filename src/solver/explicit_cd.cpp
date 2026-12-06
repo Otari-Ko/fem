@@ -39,18 +39,21 @@ void ExplicitCDSolver::applyPeriodicDisplacements(const Matrix3d& FMacro)
 		if (group.anchored) {
 			referenceNodeDisplacement.setZero();
 		} else {
-			Vector3d sumOfDisplacementDifferenceErrors = Vector3d::Zero();
+			Vector3d weightedCorrection = Vector3d::Zero();
+			Vector3d classMass = Vector3d::Zero();
+			classMass.head(dim) = mDiag_.segment(dim * group.referenceNode, dim);
 			for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
 				const int dependentNode = group.dependentNodes[i];
 				const auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
 				const auto predictedDifference = dependentNodeDisplacement - referenceNodeDisplacement;
 				const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
-				sumOfDisplacementDifferenceErrors.head(dim) +=
-					prescribedDifference.head(dim) - predictedDifference;
+				const auto mass = mDiag_.segment(dim * dependentNode, dim);
+				classMass.head(dim) += mass;
+				weightedCorrection.head(dim) += mass.cwiseProduct(
+					predictedDifference - prescribedDifference.head(dim));
 			}
-			// Shift the reference so the corrections of all free nodes sum to zero.
-			const double nodeCount = static_cast<double>(group.dependentNodes.size() + 1);
-			referenceNodeDisplacement -= sumOfDisplacementDifferenceErrors.head(dim) / nodeCount;
+			// Constraint impulses must sum to zero in each free translation.
+			referenceNodeDisplacement += weightedCorrection.head(dim).cwiseQuotient(classMass.head(dim));
 		}
 		for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
 			const int dependentNode = group.dependentNodes[i];

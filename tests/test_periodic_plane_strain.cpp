@@ -22,11 +22,11 @@ void require(bool condition, const char* message)
 	}
 }
 
-Mesh squareMesh(double rightMidpoint = 0.5)
+Mesh squareMesh(double rightMidpoint = 0.5, double centerX = 0.5)
 {
 	VectorXd coords(18);
 	coords << 0, 0, 0.5, 0, 1, 0,
-		0, 0.5, 0.5, 0.5, 1, rightMidpoint,
+		0, 0.5, centerX, 0.5, 1, rightMidpoint,
 		0, 1, 0.5, 1, 1, 1;
 	std::vector<std::unique_ptr<Element>> elements;
 	for (const auto& nodes : {std::array{0, 1, 4, 3}, std::array{1, 2, 5, 4},
@@ -111,8 +111,8 @@ void checkFourNodeClassIn3D()
 	for (int node = 0; node < 4; ++node) {
 		const double x = mesh.X0()(3 * node);
 		const double y = mesh.X0()(3 * node + 1);
-		require(std::abs(mesh.u()(3 * node + 2) - (0.1 * x + 0.2 * y - 0.15)) < 1e-12,
-			"Four-node projection must preserve the mean and enforce the z offsets");
+		require(std::abs(mesh.u()(3 * node + 2) - (0.1 * x + 0.2 * y - 1.0 / 6.0)) < 1e-12,
+			"Four-node projection must preserve the mass-weighted center and enforce the z offsets");
 		require(std::abs(mesh.u()(3 * node) - 0.02 * (y - 0.5)) < 1e-12,
 			"Non-proportional history must enforce the independent x offsets");
 		require(mesh.a()(3 * node) == 0.0, "Periodic displacements leave x accelerations untouched");
@@ -232,9 +232,9 @@ int main()
 	solver.addObserver(std::make_shared<LambdaObserver>([&](int, double t, const StepContext& ctx) {
 		const double jump = 0.1 * std::sin(t + 1.0);
 		const double acceleration = 2.0 / 3.0;
-		const double center = 0.25 * acceleration * t * t;
-		require(std::abs(ctx.mesh.u()(6) - (center - 0.5 * jump)) < 1e-12,
-			"Symmetric position correction must preserve the predicted center");
+		const double center = 0.5 * (2.0 / (1.0 + 3.0)) * t * t;
+		require(std::abs(ctx.mesh.u()(6) - (center - 0.75 * jump)) < 1e-12,
+			"Periodic pair must accelerate under the total force divided by the combined mass");
 		require(std::abs(ctx.mesh.u()(10) - ctx.mesh.u()(6) - jump) < 1e-12,
 			"Periodic displacement");
 		require(ctx.mesh.v()(6) == 0.0 && std::abs(ctx.mesh.v()(10) - acceleration * t) < 1e-12,
@@ -254,7 +254,8 @@ int main()
 			{ "kind": "periodic", "H": [[0.1, 0.2], [0.0, 0.0]], "amplitude": "load" }
 		]
 	})");
-	Mesh affineMesh = squareMesh();
+	// Opposite faces still match, but the off-center interior node makes their nodal masses unequal.
+	Mesh affineMesh = squareMesh(0.5, 0.35);
 	Matrix2d h;
 	h << 0.1, 0.2, 0.0, 0.0;
 	for (int node = 0; node < affineMesh.numNodes(); ++node) {
@@ -262,8 +263,12 @@ int main()
 	}
 	const VectorXd expected = affineMesh.u();
 	SerialAssembler serial;
+	VectorXd masses;
+	serial.assembleLumpedMass(affineMesh, masses);
+	require(std::abs(masses(6) - masses(10)) > 1e-3, "Affine patch must exercise unequal periodic masses");
 	ExplicitCDSolver affineSolver(affineMesh, serial,
-		compileBoundarySpec(constantSpec, affineMesh, ProblemType::PlaneStrain), {dt, 0.2});
+		compileBoundarySpec(constantSpec, affineMesh, ProblemType::PlaneStrain),
+		{.dt = dt, .tEnd = 0.2, .massDamping = 10.0});
 	affineSolver.run();
 	require(affineMesh.u().isApprox(expected, 1e-12), "Homogeneous affine equilibrium");
 
