@@ -1,8 +1,10 @@
 #include "io/bc_json.h"
 
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -146,6 +148,43 @@ std::unique_ptr<AmplitudeCurve> parseAmplitude(const json& j)
 		"BoundarySpec JSON: unknown amplitude type '" + type + "'");
 }
 
+const AmplitudeCurve* resolveAmplitude(
+	const std::string& name, const json& definitions, BoundarySpec& spec,
+	std::unordered_set<std::string>& resolving)
+{
+	if (const auto it = spec.amplitudes.find(name); it != spec.amplitudes.end()) {
+		return it->second.get();
+	}
+	if (!resolving.insert(name).second) {
+		throw std::invalid_argument("BoundarySpec JSON: cyclic amplitude sum at '" + name + "'");
+	}
+	const auto& definition = definitions.at(name);
+	std::unique_ptr<AmplitudeCurve> curve;
+	if (definition.at("type") == "sum") {
+		const auto terms = definition.value("curves", json::array());
+		if (!terms.is_array() || terms.size() < 2) {
+			throw std::invalid_argument("BoundarySpec JSON: amplitude sum '" + name
+				+ "' requires at least two curve names");
+		}
+		std::vector<const AmplitudeCurve*> resolved;
+		std::unordered_set<std::string> names;
+		for (const auto& term : terms) {
+			const auto* termName = term.get_ptr<const std::string*>();
+			if (!termName || termName->empty() || !definitions.contains(*termName)
+				|| !names.insert(*termName).second) {
+				throw std::invalid_argument("BoundarySpec JSON: amplitude sum '" + name
+					+ "' requires distinct existing curve names, got " + term.dump());
+			}
+			resolved.push_back(resolveAmplitude(*termName, definitions, spec, resolving));
+		}
+		curve = std::make_unique<SumAmplitude>(std::move(resolved));
+	} else {
+		curve = parseAmplitude(definition);
+	}
+	resolving.erase(name);
+	return spec.amplitudes.emplace(name, std::move(curve)).first->second.get();
+}
+
 } // namespace
 
 BoundarySpec parseBoundarySpecFromJsonString(const std::string& jsonText)
@@ -159,8 +198,9 @@ BoundarySpec parseBoundarySpecFromJsonString(const std::string& jsonText)
 			throw std::invalid_argument(
 				"BoundarySpec JSON: 'amplitudes' must be an object keyed by name");
 		}
+		std::unordered_set<std::string> resolving;
 		for (auto it = amps.begin(); it != amps.end(); ++it) {
-			spec.amplitudes.emplace(it.key(), parseAmplitude(it.value()));
+			resolveAmplitude(it.key(), amps, spec, resolving);
 		}
 	}
 
@@ -218,6 +258,20 @@ BoundarySpec parseBoundarySpecFromJsonString(const std::string& jsonText)
 				? readVector3(bc.at("value"), d.fixed)
 				: Vector3d::Zero();
 			d.amplitudeName = ampName;
+			if (bc.contains("coordinate_scale")) {
+				const auto& scale = bc.at("coordinate_scale");
+				const std::string name = scale.at("axis").get<std::string>();
+				const auto axis = std::string("xyz").find(name);
+				const double origin = scale.value("origin", 0.0);
+				const double length = scale.at("length").get<double>();
+				if (name.size() != 1 || axis == std::string::npos
+					|| !std::isfinite(origin) || !std::isfinite(length) || length <= 0.0) {
+					throw std::invalid_argument(
+						"BoundarySpec JSON: coordinate_scale requires axis x, y, or z, "
+						"a finite origin, and a positive finite length");
+				}
+				d.coordinateScale = DirichletBc::CoordinateScale{static_cast<int>(axis), origin, length};
+			}
 			spec.dirichlet.push_back(std::move(d));
 		} else if (kind == "pressure") {
 			PressureBc p;

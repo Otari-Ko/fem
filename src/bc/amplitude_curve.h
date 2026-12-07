@@ -21,6 +21,17 @@ public:
 	virtual double evaluate(double t) const = 0;
 };
 
+// Pointwise sum of curves owned by the same BoundarySpec.
+class SumAmplitude : public AmplitudeCurve {
+public:
+	explicit SumAmplitude(std::vector<const AmplitudeCurve*> terms);
+
+	double evaluate(double t) const override;
+
+private:
+	std::vector<const AmplitudeCurve*> terms_;
+};
+
 // Constant value at every t. Used when a BC has no time profile of its own
 // but the spec still wants a uniform "no amplitude" placeholder.
 class ConstantAmplitude : public AmplitudeCurve {

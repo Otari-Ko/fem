@@ -2,6 +2,7 @@
 //
 // Usage:  fem_run <config.json>
 //         fem_run <config.json> --check-boundaries
+//         fem_run <config.json> --estimate
 //
 // All JSON parsing is done up-front by loadRunConfig() in src/io/json/.
 // This file is meant to read like a guided tour of the solver pipeline:
@@ -98,6 +99,7 @@
 #include "io/vtk_writer.h"
 #include "mesh/mesh.h"
 #include "solver/explicit_cd.h"
+#include "solver/step_observer.h"
 
 namespace {
 
@@ -187,6 +189,64 @@ std::string fieldListString(
 	return s + "]";
 }
 
+using Clock = std::chrono::steady_clock;
+
+double secondsSince(Clock::time_point start)
+{
+	return std::chrono::duration<double>(Clock::now() - start).count();
+}
+
+// Use the initial write as a proxy if the sample never reaches the output stride.
+struct TimedOutput {
+	std::shared_ptr<StepObserver> observer;
+	int stride;
+	double initialSeconds = 0.0;
+	double recurringSeconds = 0.0;
+	int recurringSamples = 0;
+
+	void record(int step, double t, const StepContext& ctx)
+	{
+		const auto start = Clock::now();
+		observer->onStep(step, t, ctx);
+		if (step == 0) {
+			initialSeconds = secondsSince(start);
+		} else if (step % stride == 0) {
+			recurringSeconds += secondsSince(start);
+			++recurringSamples;
+		}
+	}
+
+	double remainingSeconds(int totalSteps) const
+	{
+		const int remainingWrites = totalSteps / stride - recurringSamples;
+		const double secondsPerWrite = recurringSamples ? recurringSeconds / recurringSamples : initialSeconds;
+		return remainingWrites * secondsPerWrite;
+	}
+};
+
+int estimateRuntime(ExplicitCDSolver& solver, std::vector<TimedOutput>& outputs,
+	int sampledSteps, int totalSteps, Clock::time_point launch)
+{
+	double integrationSeconds = 0.0;
+	auto stepStart = Clock::now();
+	solver.addObserver(std::make_shared<LambdaObserver>(
+		[&](int step, double t, const StepContext& ctx) {
+			if (step > 0) integrationSeconds += secondsSince(stepStart);
+			for (auto& output : outputs) output.record(step, t, ctx);
+			stepStart = Clock::now();
+		}));
+	solver.run();
+	for (const auto& output : outputs) output.observer->finalize();
+
+	const double sampleSeconds = secondsSince(launch);
+	double estimateSeconds = sampleSeconds + (totalSteps - sampledSteps) * (integrationSeconds / sampledSteps);
+	for (const auto& output : outputs) estimateSeconds += output.remainingSeconds(totalSteps);
+	std::cout << std::format(
+		"[fem_run] estimate: sampled_steps={} total_steps={} sample_seconds={:.9e} estimated_seconds={:.9e}\n",
+		sampledSteps, totalSteps, sampleSeconds, estimateSeconds);
+	return 0;
+}
+
 } // namespace
 
 // =============================================================================
@@ -194,15 +254,17 @@ std::string fieldListString(
 // =============================================================================
 int main(int argc, char** argv)
 {
+	const auto launch = Clock::now();
 	try {
 		// ---------------------------------------------------------------------
-		// Step 1. Read the config path and optional boundary check mode.
+		// Step 1. Parse the JSON config path and optional timing mode.
 		// ---------------------------------------------------------------------
+		const bool estimating = argc == 3 && std::string_view(argv[2]) == "--estimate";
 		const bool checkingBoundaries = argc == 3 && std::string_view(argv[2]) == "--check-boundaries";
 		const bool checkingStability = argc == 3 && std::string_view(argv[2]) == "--check-stability";
 		const bool reportingMass = (argc == 3 || argc == 4) && std::string_view(argv[2]) == "--inspect-mass";
-		if (argc != 2 && !checkingBoundaries && !checkingStability && !reportingMass) {
-			std::cerr << std::format("usage: {} <config.json> [--check-boundaries | --check-stability | --inspect-mass [node-tag]]\n",
+		if (argc != 2 && !estimating && !checkingBoundaries && !checkingStability && !reportingMass) {
+			std::cerr << std::format("usage: {} <config.json> [--estimate | --check-boundaries | --check-stability | --inspect-mass [node-tag]]\n",
 				argc > 0 ? argv[0] : "fem_run");
 			return 2;
 		}
@@ -382,10 +444,15 @@ int main(int argc, char** argv)
 		ts.tEnd = cfg.time.tEnd;
 		ts.damping = cfg.time.damping;
 		ts.massDamping = cfg.time.massDamping;
+		const int sampledSteps = std::min(cfg.time.nSteps, 2);
+		if (estimating) {
+			if (sampledSteps < 1) throw std::invalid_argument("The estimate requires at least one integration step.");
+			if (cfg.time.nSteps > sampledSteps) ts.tEnd = sampledSteps * ts.dt;
+		}
 
 		std::cout << std::format(
 			"[fem_run] solver:    explicit-CD  dt={:.3e}  t_end={:.3f}  steps={}  damping={:.3e}  mass_damping={:.3e}\n",
-			cfg.time.dt, cfg.time.tEnd, cfg.time.nSteps, ts.damping, ts.massDamping);
+			cfg.time.dt, ts.tEnd, estimating ? sampledSteps : cfg.time.nSteps, ts.damping, ts.massDamping);
 		std::cout << std::format(
 			"[fem_run] output:    {}/{}_*.vtu  every {} steps  fields={}\n",
 			cfg.output.directory.string(),
@@ -431,14 +498,30 @@ int main(int argc, char** argv)
 					|| !ctx.fInt.allFinite() || !ctx.fExt.allFinite())
 					throw std::domain_error(std::format("STABILITY STOP step={} t={} NONFINITE nodal state or forces", step,t));
 			}));
+		std::vector<TimedOutput> timedOutputs;
+		auto addOutput = [&](std::shared_ptr<StepObserver> output, int stride) {
+			if (estimating) timedOutputs.push_back({std::move(output), stride});
+			else solver.addObserver(std::move(output));
+		};
+
+		// Report accepted steps before the observers that write result files.
+		if (!estimating) solver.addObserver(std::make_shared<LambdaObserver>(
+			[nSteps = cfg.time.nSteps, last = std::chrono::steady_clock::time_point{}]
+			(int step, double t, const StepContext&) mutable {
+				const auto now = std::chrono::steady_clock::now();
+				if (step > 1 && step != nSteps && now - last < std::chrono::seconds(1)) return;
+				last = now;
+				std::cout << std::format("[fem_run] progress: step={}/{} t={:.16e}\n", step, nSteps, t)
+					<< std::flush;
+			}));
 
 		VtkWriter writer(cfg.output.directory.string(), cfg.output.stem);
 		for (auto& field : cfg.output.fields) {
 			if (auto* regionIds = dynamic_cast<RegionIdField*>(field.get())) regionIds->bindMesh(mesh);
 		}
 		writer.setCellFields(std::move(cfg.output.fields));
-		solver.addObserver(std::make_shared<VtkSnapshotObserver>(
-			std::move(writer), cfg.output.everyNSteps));
+		addOutput(std::make_shared<VtkSnapshotObserver>(
+			std::move(writer), cfg.output.everyNSteps), cfg.output.everyNSteps);
 
 		// "probes" — optional CSV of scalar time series.
 		if (cfg.probes) {
@@ -470,10 +553,10 @@ int main(int argc, char** argv)
 				// JSON parser already validated the type tag, so an else
 				// branch is unreachable here.
 			}
-			solver.addObserver(std::make_shared<TimeSeriesRecorder>(
+			addOutput(std::make_shared<TimeSeriesRecorder>(
 				std::move(probes),
 				cfg.probes->csvPath,
-				cfg.probes->everyNSteps));
+				cfg.probes->everyNSteps), cfg.probes->everyNSteps);
 			std::cout << std::format(
 				"[fem_run] probes:    {}  every {} steps  count={}\n",
 				cfg.probes->csvPath.string(),
@@ -487,7 +570,8 @@ int main(int argc, char** argv)
 		// raw inner-loop performance. Observers' finalize() (VTU collection
 		// file, CSV close) runs inside solver.run() at exit.
 		// ---------------------------------------------------------------------
-		std::cout << "[fem_run] running...\n";
+		std::cout << "[fem_run] running...\n" << std::flush;
+		if (estimating) return estimateRuntime(solver, timedOutputs, sampledSteps, cfg.time.nSteps, launch);
 		const auto t0 = std::chrono::steady_clock::now();
 		solver.run();
 		const auto t1 = std::chrono::steady_clock::now();

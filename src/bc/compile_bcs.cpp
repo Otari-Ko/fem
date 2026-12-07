@@ -291,6 +291,12 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 	for (const auto& d : spec.dirichlet) {
 		const std::vector<int>& nodes = mesh.nodeSet(d.groupName);
 		const AmplitudeCurve* amp = spec.findAmplitude(d.amplitudeName);
+		const auto& scale = d.coordinateScale;
+		if (scale && (scale->axis < 0 || scale->axis >= dim)) {
+			throw std::runtime_error(
+				"compileBoundarySpec: coordinate_scale axis on group '" + d.groupName
+				+ "' is outside the mesh dimension");
+		}
 
 		for (int comp = 0; comp < 3; ++comp) {
 			if (!d.fixed[comp]) {
@@ -303,11 +309,13 @@ BoundaryConditions compileBoundarySpec(const BoundarySpec& spec, const Mesh& mes
 					+ " but mesh dim is " + std::to_string(dim));
 			}
 
-			const double base = d.baseValue[comp];
-			const bool isStaticZero = (base == 0.0) && (amp == nullptr);
-
 			for (int nodeId : nodes) {
 				const int dof = dim * nodeId + comp;
+				double base = d.baseValue[comp];
+				if (scale) {
+					base *= (mesh.X0()(dim * nodeId + scale->axis) - scale->origin) / scale->length;
+				}
+				const bool isStaticZero = (base == 0.0) && (amp == nullptr || scale.has_value());
 				if (isStaticZero) {
 					bcs.fixedDofs.push_back(dof);
 				} else {

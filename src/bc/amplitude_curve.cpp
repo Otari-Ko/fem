@@ -7,6 +7,19 @@
 #include <stdexcept>
 #include <utility>
 
+SumAmplitude::SumAmplitude(std::vector<const AmplitudeCurve*> terms)
+	: terms_(std::move(terms))
+{}
+
+double SumAmplitude::evaluate(double t) const
+{
+	double value = 0.0;
+	for (const auto* term : terms_) {
+		value += term->evaluate(t);
+	}
+	return value;
+}
+
 ConstantAmplitude::ConstantAmplitude(double value)
 	: value_(value)
 {}

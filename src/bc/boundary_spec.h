@@ -15,7 +15,8 @@
 // level BoundaryConditions (which is produced by compileBoundarySpec()).
 //
 // Conventions:
-//   * value(t) = baseValue * amplitude(t).
+//   * value(X, t) = baseValue * coordinateScale(X) * amplitude(t).
+//   * Omitting coordinateScale gives a uniform value over the node set.
 //   * If a BC has no amplitude name set, amplitude(t) is implicitly 1.0.
 //   * Group names are resolved against Mesh::nodeSet() / Mesh::facetSet() at
 //     compile time — the spec itself stores names only.
@@ -27,6 +28,12 @@
 // Single Dirichlet condition: pin a subset of components of every node in a
 // node set to a prescribed displacement.
 struct DirichletBc {
+	struct CoordinateScale {
+		int axis;
+		double origin;
+		double length;
+	};
+
 	// Name of a NodeSet registered on the Mesh.
 	std::string groupName;
 
@@ -40,6 +47,9 @@ struct DirichletBc {
 	// Amplitude key into BoundarySpec::amplitudes. Empty string means the
 	// implicit constant 1.0 amplitude.
 	std::string amplitudeName;
+
+	// Optional factor (X0[axis] - origin) / length at each reference node.
+	std::optional<CoordinateScale> coordinateScale;
 };
 
 // Pressure boundary condition: scalar pressure applied to every facet in a

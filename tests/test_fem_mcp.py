@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 from shlex import quote
+import signal
 import sys
 from tempfile import TemporaryDirectory
 
@@ -40,7 +41,7 @@ async def finish_run(client: Client, run_id: str) -> dict:
         reply = await client.call_tool("fem_status", {"run_id": run_id})
         assert not reply.is_error, reply.content
         state = reply.structured_content
-        if state["state"] != "running":
+        if state["state"] not in ("running", "queued"):
             return state
         await asyncio.sleep(0.1)
     raise TimeoutError("The run did not finish in 10 seconds")
@@ -66,7 +67,7 @@ async def check_local() -> None:
         runs = scratch / "runs"
         try:
             async with client_for(runs, solver) as client:
-                assert {tool.name for tool in (await client.list_tools()).tools} == {"fem_start", "fem_status"}
+                assert {tool.name for tool in (await client.list_tools()).tools} == {"fem_start", "fem_start_batch", "fem_status", "fem_stop"}
                 reply = await client.call_tool("fem_start", {"case_path": QUASISTATIC})
                 assert not reply.is_error, reply.content
                 run_id = reply.structured_content["run_id"]
@@ -83,11 +84,28 @@ async def check_local() -> None:
                 for key in ("pvd_path", "csv_path", "log_path"):
                     artifact = Path(completed[key])
                     assert artifact.parent == runs / run_id and artifact.stat().st_size
+                reply = await client.call_tool("fem_stop", {"run_id": run_id})
+                assert not reply.is_error and reply.structured_content == completed
 
                 reply = await client.call_tool("fem_start", {"case_path": EXAMPLE})
                 assert not reply.is_error, reply.content
                 small = await finish_run(client, reply.structured_content["run_id"])
                 assert small["state"] == "succeeded" and "csv_path" not in small, small
+
+                gate.unlink()
+                reply = await client.call_tool("fem_start_batch", {"case_paths": [EXAMPLE, QUASISTATIC]})
+                assert not reply.is_error, reply.content
+                first, second = reply.structured_content["runs"]
+                assert first["state"] == "running" and second["state"] == "queued"
+                queued = await client.call_tool("fem_status", {"run_id": second["run_id"]})
+                assert queued.structured_content["state"] == "queued"
+                assert not Path(second["log_path"]).stat().st_size
+                locked = await client.call_tool("fem_start", {"case_path": EXAMPLE})
+                assert locked.is_error and "already active" in locked.content[0].text
+                gate.touch()
+                first_status = await finish_run(client, first["run_id"])
+                second_status = await finish_run(client, second["run_id"])
+                assert first_status["state"] == second_status["state"] == "succeeded"
 
                 missing = scratch / "missing_mesh.json"
                 missing.write_bytes((ROOT / EXAMPLE).read_bytes())
@@ -99,9 +117,48 @@ async def check_local() -> None:
                 assert "pvd_path" not in failed
                 reply = await client.call_tool("fem_status", {"run_id": "../other"})
                 assert reply.is_error
+
+            original_solver = solver.read_text(encoding="utf-8")
+            solver.write_text(
+                f"#!{sys.executable}\n"
+                "import os, signal, time\n"
+                "from pathlib import Path\n"
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+                "Path('solver.ready').write_text(str(os.getpid()))\n"
+                "time.sleep(10)\n",
+                encoding="utf-8",
+            )
+            async with client_for(runs, solver) as client:
+                reply = await client.call_tool("fem_start", {"case_path": EXAMPLE})
+                assert not reply.is_error, reply.content
+                run_id = reply.structured_content["run_id"]
+
+            ready = runs / run_id / "solver.ready"
+            for _ in range(50):
+                if ready.is_file() and ready.stat().st_size:
+                    break
+                await asyncio.sleep(0.1)
+            pid = int(ready.read_text())
+            async with client_for(runs, solver) as client:
+                replies = await asyncio.gather(*(
+                    client.call_tool("fem_stop", {"run_id": run_id}) for _ in range(2)
+                ))
+                for reply in replies:
+                    assert not reply.is_error, reply.content
+                    stopped = reply.structured_content
+                    assert stopped["state"] == "cancelled" and stopped["exit_code"] == -signal.SIGKILL, stopped
+                    assert "pvd_path" not in stopped and "csv_path" not in stopped, stopped
+                    assert "Run stopped by user" in Path(stopped["log_path"]).read_text(encoding="utf-8")
+                assert not Path(f"/proc/{pid}").exists()
+                assert await finish_run(client, run_id) == stopped
+
+                solver.write_text(original_solver, encoding="utf-8")
+                reply = await client.call_tool("fem_start", {"case_path": EXAMPLE})
+                assert not reply.is_error, reply.content
+                assert (await finish_run(client, reply.structured_content["run_id"]))["state"] == "succeeded"
         finally:
             gate.touch()
-    print("MCP stdio: success with and without probes, solver failure, invalid ID, busy and reconnect passed")
+    print("MCP stdio: success, failure, busy, reconnect, cancellation and restart passed")
 
 
 async def check_glm(api_key: str, model: str) -> None:

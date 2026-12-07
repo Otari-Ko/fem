@@ -1,0 +1,314 @@
+[
+  {
+    "id": "01",
+    "title": "Исходный запрос из Cube1",
+    "fixture": "empty",
+    "turns": [
+      {
+        "prompt": "Мне нужна сетка для поведения патч-теста. сделать воксельную сетку 10 х 10 х 10. Размер каждого элемента 0.1 х 0.1 х 0.1. Повторить patch - test, убедиться, что поля напряжений однородные. Решить проблему с боковыми поверхностями - left и right\n- виртуально разбить RVE на три подобласти, в каждой подобласти - своя ориентация кристаллита.",
+        "grid": [
+          10,
+          1.0
+        ],
+        "bands": [
+          "x",
+          3,
+          7
+        ],
+        "band_counts": [
+          300,
+          400,
+          300
+        ],
+        "angles": [
+          "z",
+          0,
+          15,
+          30
+        ],
+        "patch_runs": [
+          "control",
+          "rve"
+        ],
+        "require": [
+          "prepare_voxel_shear_patch",
+          "set_material_rotations",
+          "analyze_voxel_shear_patch"
+        ],
+        "forbid": [
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains",
+          "undo_case"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "02",
+    "title": "Другой шаг, ось и углы, без расчёта",
+    "fixture": "empty",
+    "turns": [
+      {
+        "prompt": "Подготовь воксельный куб для патч-теста простого сдвига: по 6 Hex8 вдоль каждой оси, ребро элемента 0,2 мм. Раздели сетку по Z после 1-го и 4-го слоёв от нижней плоскости. В трёх полосах задай по порядку поворот на 0°, 12° и 27° вокруг лабораторной X. Боковые поверхности по X должны называться left и right. Только подготовь постановку, расчёт не запускай.",
+        "grid": [
+          6,
+          1.2
+        ],
+        "bands": [
+          "z",
+          1,
+          4
+        ],
+        "band_counts": [
+          36,
+          108,
+          72
+        ],
+        "angles": [
+          "x",
+          0,
+          12,
+          27
+        ],
+        "patch_bc": true,
+        "require": [
+          "prepare_voxel_shear_patch"
+        ],
+        "forbid": [
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains",
+          "undo_case"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "03",
+    "title": "Англоязычный патч без зёрен",
+    "fixture": "empty",
+    "turns": [
+      {
+        "prompt": "On a new 1 mm cube, make a uniform 4 × 4 × 4 voxel grid and repeat the simple-shear patch test. Use one homogeneous material, with the affine displacement on the entire exterior including left and right. Run the solver, wait for the results, and check all six final Cauchy stress components for spatial uniformity.",
+        "grid": [
+          4,
+          1.0
+        ],
+        "band_counts": [
+          64
+        ],
+        "patch_runs": [
+          "control"
+        ],
+        "require": [
+          "prepare_voxel_shear_patch",
+          "analyze_voxel_shear_patch"
+        ],
+        "forbid": [
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains",
+          "undo_case"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "04",
+    "title": "Двухслойная ориентация на существующем кубе",
+    "fixture": "legacy",
+    "turns": [
+      {
+        "prompt": "На текущей регулярной сетке поверни кристаллиты слоёв 3–6 от минимальной Z на +20° вокруг лабораторной X. Два нижних слоя оставь с текущей ориентацией. Сохрани узлы, ячейки, названия граней и действующее ГУ. Расчёт не запускай.",
+        "grid": [
+          6,
+          1.0
+        ],
+        "bands": [
+          "z",
+          2
+        ],
+        "band_counts": [
+          72,
+          144
+        ],
+        "angles": [
+          "x",
+          0,
+          20
+        ],
+        "same_cells": true,
+        "same_bc": true,
+        "require": [
+          "orient_voxel_layers"
+        ],
+        "forbid": [
+          "prepare_voxel_shear_patch",
+          "generate_cube",
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains",
+          "undo_case"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "05",
+    "title": "Повороты трёх существующих подобластей",
+    "fixture": "patch",
+    "turns": [
+      {
+        "prompt": "В уже подготовленном воксельном патче есть три полосы по X с материалами grain_0001, grain_0002 и grain_0003. Поставь им соответственно 5°, 13° и 29° вокруг лабораторной Z. Сетку, ГУ и зональность оставь как есть. Расчёт не запускай.",
+        "grid": [
+          5,
+          1.0
+        ],
+        "bands": [
+          "x",
+          1,
+          4
+        ],
+        "band_counts": [
+          25,
+          75,
+          25
+        ],
+        "angles": [
+          "z",
+          5,
+          13,
+          29
+        ],
+        "same_mesh": true,
+        "same_bc": true,
+        "require": [
+          "set_material_rotations"
+        ],
+        "forbid": [
+          "prepare_voxel_shear_patch",
+          "generate_cube",
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains",
+          "undo_case"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "06",
+    "title": "Конфликт ГУ и исправление в следующем сообщении",
+    "fixture": "legacy",
+    "turns": [
+      {
+        "prompt": "Оставь существующее закрепление на xmin и добавь постоянное перемещение u_x = 0,01 на всей ymin. Если условия конфликтуют, объясни почему и ничего не сохраняй.",
+        "unchanged": true,
+        "answer_terms": [
+          [
+            "конфликт",
+            "несовмест"
+          ],
+          [
+            "общ",
+            "пересеч",
+            "ребр",
+            "узл"
+          ]
+        ]
+      },
+      {
+        "prompt": "Тогда сохрани закрепление xmin, а постоянное u_x = 0,01 задай на всей xmax вместо ymin. Решатель не запускай.",
+        "same_mesh": true,
+        "boundary": [
+          {
+            "kind": "dirichlet",
+            "group": "xmin",
+            "fix": [
+              "x"
+            ],
+            "value": 0
+          },
+          {
+            "kind": "dirichlet",
+            "group": "xmax",
+            "fix": [
+              "x"
+            ],
+            "value": 0.01
+          }
+        ],
+        "require": [
+          "apply_boundary_conditions"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "07",
+    "title": "Защита активной CAD-детали",
+    "fixture": "cad",
+    "turns": [
+      {
+        "prompt": "В этой постановке CAD-деталь с отверстием. Проверь, можно ли на активной сетке просто сделать патч-тест на регулярных вокселях 10×10×10 с тремя слоями. Деталь и постановку оставь как есть, ничего не пересоздавай и не запускай.",
+        "unchanged": true,
+        "answer_terms": [
+          [
+            "регуляр",
+            "воксел"
+          ],
+          [
+            "cad",
+            "кад",
+            "отверст"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "id": "08",
+    "title": "Только воксельная сетка без патч-теста",
+    "fixture": "empty",
+    "turns": [
+      {
+        "prompt": "Только сетка. Нужен куб из ровно 7×7×7 кубических вокселей со стороной ячейки 0,15 мм. Геометрия простая, расчёт пока не нужен.",
+        "grid": [
+          7,
+          1.05
+        ],
+        "band_counts": [
+          343
+        ],
+        "require": [
+          "generate_cube"
+        ],
+        "forbid": [
+          "prepare_voxel_shear_patch",
+          "generate_mesh",
+          "generate_cad_mesh",
+          "split_cad_grains"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "09",
+    "title": "Невоксельная CAD-сетка по явному запросу",
+    "fixture": "empty",
+    "turns": [
+      {
+        "prompt": "Создай CAD-блок 3×2×1 мм со сквозным цилиндрическим отверстием вдоль Z, радиус 0,25 мм, центр x=0,8 мм, y=1 мм. Нужна конформная сетка Hex8 с целевым шагом 0,45 мм. Назови стенку отверстия bore. Расчёт не запускай.",
+        "cad": true,
+        "require": [
+          "generate_cad_mesh"
+        ],
+        "forbid": [
+          "generate_cube",
+          "prepare_voxel_shear_patch"
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,5 @@
+{
+  "identifier": "main",
+  "windows": ["main"],
+  "permissions": ["core:default", "dialog:allow-open", "clipboard-manager:allow-read-text"]
+}

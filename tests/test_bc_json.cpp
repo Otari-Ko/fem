@@ -156,6 +156,46 @@ bool unknownAmplitudeThrows()
 	return false;
 }
 
+bool sumUsesNamedCurvesAtTheSameTime()
+{
+	const auto spec = parseBoundarySpecFromJsonString(R"({
+		"amplitudes": {
+			"combined": {"type":"sum","curves":["ramp","subsum"]},
+			"subsum": {"type":"sum","curves":["sin","offset"]},
+			"sin": {"type":"sine","omega":6.283185307179586,"phase":0,"amp":2},
+			"offset": {"type":"constant","value":-1},
+			"ramp": {"type":"ramp","t0":0,"t1":1,"v0":0,"v1":1}
+		}, "boundary": [{"kind":"pressure","group":"top","value":3,"amplitude":"combined"}]
+	})");
+	const auto* sum = spec.findAmplitude(spec.pressure.at(0).amplitudeName);
+	if (nearEq(sum->evaluate(0.0), -1.0) && nearEq(sum->evaluate(0.25), 1.25)
+		&& nearEq(sum->evaluate(0.75), -2.25) && nearEq(sum->evaluate(1.0), 0.0)) {
+		return true;
+	}
+	std::printf("FAIL: nested amplitude sum must use pointwise curve values\n");
+	return false;
+}
+
+bool invalidSumsThrow()
+{
+	for (const std::string terms : {R"(["offset"])", R"(["offset","offset"])",
+		R"(["offset","missing"])", R"(["offset","other"])"}) {
+		const std::string text = R"({"boundary":[],"amplitudes":{
+			"combined":{"type":"sum","curves":)" + terms + R"(},
+			"other":{"type":"sum","curves":["combined","offset"]},
+			"offset":{"type":"constant","value":1}
+		}})";
+		try {
+			(void)parseBoundarySpecFromJsonString(text);
+		} catch (const std::invalid_argument&) {
+			continue;
+		}
+		std::printf("FAIL: invalid amplitude sum for %s\n", terms.c_str());
+		return false;
+	}
+	return true;
+}
+
 bool unknownKindThrows()
 {
 	const std::string text = R"({
@@ -191,6 +231,8 @@ int main()
 	ok &= happyPath();
 	ok &= checkCosinePeriodJson();
 	ok &= unknownAmplitudeThrows();
+	ok &= sumUsesNamedCurvesAtTheSameTime();
+	ok &= invalidSumsThrow();
 	ok &= unknownKindThrows();
 	ok &= missingBoundaryThrows();
 	if (!ok) {
