@@ -65,6 +65,25 @@ double TableAmplitude::evaluate(double t) const
 	return lo.second + xi * (hi.second - lo.second);
 }
 
+QuinticPulseAmplitude::QuinticPulseAmplitude(double t0, double tPeak, double t1)
+	: t0_(t0), tPeak_(tPeak), t1_(t1)
+{
+	if (!std::isfinite(t0) || !std::isfinite(tPeak) || !std::isfinite(t1)
+		|| !(t0 < tPeak && tPeak < t1)
+		|| !std::isfinite(tPeak - t0) || !std::isfinite(t1 - tPeak)) {
+		throw std::invalid_argument("Quintic pulse requires finite, strictly increasing times and finite durations");
+	}
+}
+
+double QuinticPulseAmplitude::evaluate(double t) const
+{
+	if (t <= t0_ || t >= t1_) {
+		return 0.0;
+	}
+	const double s = t <= tPeak_ ? (t - t0_) / (tPeak_ - t0_) : (t1_ - t) / (t1_ - tPeak_);
+	return s * s * s * (10.0 + s * (-15.0 + 6.0 * s));
+}
+
 SineAmplitude::SineAmplitude(double omega, double phase, double amp)
 	: omega_(omega), phase_(phase), amp_(amp)
 {}

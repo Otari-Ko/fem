@@ -107,6 +107,12 @@ std::unique_ptr<AmplitudeCurve> parseAmplitude(const json& j)
 		}
 		return std::make_unique<TableAmplitude>(std::move(points));
 	}
+	if (type == "quintic_pulse") {
+		return std::make_unique<QuinticPulseAmplitude>(
+			j.at("t0").get<double>(),
+			j.at("t_peak").get<double>(),
+			j.at("t1").get<double>());
+	}
 	if (type == "sine") {
 		return std::make_unique<SineAmplitude>(
 			j.at("omega").get<double>(),
