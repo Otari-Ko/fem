@@ -62,10 +62,23 @@ private:
 	std::vector<std::pair<double, double>> points_;
 };
 
-// Sinusoidal: amp * sin(omega * t + phase). No envelope or ramp-in.
+// Unit loading-unloading pulse with zero slope and curvature at all three knots.
+class QuinticPulseAmplitude : public AmplitudeCurve {
+public:
+	QuinticPulseAmplitude(double t0, double tPeak, double t1);
+
+	double evaluate(double t) const override;
+
+private:
+	double t0_;
+	double tPeak_;
+	double t1_;
+};
+
+// Sinusoidal: offset + amp * sin(omega * t + phase).
 class SineAmplitude : public AmplitudeCurve {
 public:
-	SineAmplitude(double omega, double phase, double amp);
+	SineAmplitude(double omega, double phase, double amp, double offset = 0.0);
 
 	double evaluate(double t) const override;
 
@@ -73,6 +86,7 @@ private:
 	double omega_;
 	double phase_;
 	double amp_;
+	double offset_;
 };
 
 // User-defined amplitude. The formula itself is hand-written in

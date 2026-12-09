@@ -22,6 +22,28 @@ ExplicitCDSolver::ExplicitCDSolver(
 		}
 	}
 	assembler_.assembleLumpedMass(mesh_, mDiag_);
+	if (bcs_.FMacro) {
+		if (!mDiag_.allFinite() || (mDiag_.array() <= 0.0).any()) {
+			throw std::invalid_argument("Periodic BC requires positive, finite lumped masses");
+		}
+		std::vector<bool> prescribed(mesh_.numDofs(), false);
+		for (int dof : bcs_.fixedDofs) {
+			prescribed.at(dof) = true;
+		}
+		for (const auto& pd : bcs_.prescribedDisp) {
+			prescribed.at(pd.dof) = true;
+		}
+		for (Eigen::Index dof = 0; dof < mDiag_.size(); ++dof) {
+			if (!prescribed[dof]) {
+				const int component = dof % mesh_.dim();
+				periodicFreeDofs_[component].push_back(dof);
+				periodicFreeMass_(component) += mDiag_(dof);
+			}
+		}
+		if (!periodicFreeMass_.allFinite() || (periodicFreeMass_.head(mesh_.dim()).array() <= 0.0).any()) {
+			throw std::invalid_argument("Periodic BC requires free mass in each translation direction");
+		}
+	}
 }
 
 void ExplicitCDSolver::applyPeriodicDisplacements(const Matrix3d& FMacro)
@@ -31,27 +53,41 @@ void ExplicitCDSolver::applyPeriodicDisplacements(const Matrix3d& FMacro)
 	const int dim = mesh_.dim();
 	for (const auto& group : bcs_.periodicClasses) {
 		auto referenceNodeDisplacement = displacements.segment(dim * group.referenceNode, dim);
-		if (group.anchored) {
-			referenceNodeDisplacement.setZero();
-		} else {
-			Vector3d sumOfDisplacementDifferenceErrors = Vector3d::Zero();
-			for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
-				const int dependentNode = group.dependentNodes[i];
-				const auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
-				const auto predictedDifference = dependentNodeDisplacement - referenceNodeDisplacement;
-				const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
-				sumOfDisplacementDifferenceErrors.head(dim) +=
-					prescribedDifference.head(dim) - predictedDifference;
-			}
-			// Shift the reference so the corrections of all free nodes sum to zero.
-			const double nodeCount = static_cast<double>(group.dependentNodes.size() + 1);
-			referenceNodeDisplacement -= sumOfDisplacementDifferenceErrors.head(dim) / nodeCount;
+		Vector3d weightedError = Vector3d::Zero();
+		Vector3d groupMass = Vector3d::Zero();
+		groupMass.head(dim) = mDiag_.segment(dim * group.referenceNode, dim);
+		for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
+			const int dependentNode = group.dependentNodes[i];
+			const auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
+			const auto predictedDifference = dependentNodeDisplacement - referenceNodeDisplacement;
+			const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
+			const auto mass = mDiag_.segment(dim * dependentNode, dim);
+			weightedError.head(dim) += mass.cwiseProduct(prescribedDifference.head(dim) - predictedDifference);
+			groupMass.head(dim) += mass;
 		}
+		// Preserve the center of mass of the class while enforcing the jumps.
+		referenceNodeDisplacement -= weightedError.head(dim).cwiseQuotient(groupMass.head(dim));
 		for (std::size_t i = 0; i < group.dependentNodes.size(); ++i) {
 			const int dependentNode = group.dependentNodes[i];
 			auto dependentNodeDisplacement = displacements.segment(dim * dependentNode, dim);
 			const Vector3d prescribedDifference = displacementGradient * group.referenceOffsets[i];
 			dependentNodeDisplacement = referenceNodeDisplacement + prescribedDifference.head(dim);
+		}
+	}
+	removeCenterOfMassMotion(displacements);
+}
+
+void ExplicitCDSolver::removeCenterOfMassMotion(VectorXd& values) const
+{
+	const int dim = mesh_.dim();
+	for (int component = 0; component < dim; ++component) {
+		double weightedSum = 0.0;
+		for (Eigen::Index dof = component; dof < values.size(); dof += dim) {
+			weightedSum += mDiag_(dof) * values(dof);
+		}
+		const double correction = weightedSum / periodicFreeMass_(component);
+		for (Eigen::Index dof : periodicFreeDofs_[component]) {
+			values(dof) -= correction;
 		}
 	}
 }
@@ -92,6 +128,10 @@ void ExplicitCDSolver::applyKinematicBCs()
 		a(dof) = 0.0;
 		uPrescribedPrev_[i] = uCur;
 	}
+	if (bcs_.FMacro) {
+		removeCenterOfMassMotion(v);
+		removeCenterOfMassMotion(a);
+	}
 }
 
 void ExplicitCDSolver::run()
@@ -115,14 +155,13 @@ void ExplicitCDSolver::run()
 		}
 		return FMacro;
 	};
-	if (bcs_.FMacro) {
-		applyPeriodicDisplacements(sampleFMacro(0.0));
-	}
-
 	// Consistent initial state: apply displacement BCs at t=0 before seeding
 	// the backward-difference history, so v=0 at prescribed DOFs on the first
 	// corrector call.
 	applyDisplacementBCs(0.0);
+	if (bcs_.FMacro) {
+		applyPeriodicDisplacements(sampleFMacro(0.0));
+	}
 	uPrescribedPrev_.resize(bcs_.prescribedDisp.size());
 	for (int64_t i = 0; i < std::ssize(bcs_.prescribedDisp); ++i) {
 		uPrescribedPrev_[i] = u(bcs_.prescribedDisp[i].dof);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -47,12 +48,11 @@ struct BoundaryConditions {
 		std::vector<int> dependentNodes;
 		// Initial vectors X - Xref, in the same order as dependentNodes.
 		std::vector<Vector3d> referenceOffsets;
-		// True when the reference node has zero prescribed displacement.
-		bool anchored = false;
 	};
 
 	std::vector<PeriodicClass> periodicClasses;
-	// Prescribed macroscopic deformation gradient at the current time.
+	// Prescribed macroscopic deformation gradient. Also enables the
+	// zero center-of-mass displacement constraint for periodic cells.
 	std::function<Matrix3d(double)> FMacro;
 };
 
@@ -147,6 +147,11 @@ private:
 
 	void updateAccelerations(const VectorXd& fInt, const VectorXd& fExt);
 	void applyPeriodicDisplacements(const Matrix3d& FMacro);
+	void removeCenterOfMassMotion(VectorXd& values) const;
+
+	// Translational corrections leave explicitly prescribed DOFs unchanged.
+	std::array<std::vector<Eigen::Index>, 3> periodicFreeDofs_;
+	Vector3d periodicFreeMass_ = Vector3d::Zero();
 
 	// Previous-step displacement at each prescribed DOF (parallel to
 	// bcs_.prescribedDisp). Used for backward-difference velocity recovery.

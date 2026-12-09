@@ -253,7 +253,7 @@ int main(int argc, char** argv)
 			bcs.prescribedDisp.size());
 		if (!bcs.periodicClasses.empty()) {
 			std::cout << std::format(
-				"[fem_run] BCs:       {} periodic node classes (one anchored)\n",
+				"[fem_run] BCs:       {} periodic node classes\n",
 				bcs.periodicClasses.size());
 		}
 

@@ -28,6 +28,12 @@ std::array<FacePartition, 6> collectOuterFaces(const Mesh& mesh,
 		const auto& nodes = element->nodeIds();
 		const auto addFaces = [&](const auto& faceTable) {
 			for (const auto& face : faceTable) {
+				std::vector<int> faceNodes;
+				for (int localNode : face) {
+					const int node = nodes[localNode];
+					faceNodes.push_back(node);
+				}
+				std::sort(faceNodes.begin(), faceNodes.end());
 				for (int axis = 0; axis < 3; ++axis) {
 					for (int side = 0; side < 2; ++side) {
 						const double plane = side == 0 ? min[axis] : max[axis];
@@ -36,12 +42,7 @@ std::array<FacePartition, 6> collectOuterFaces(const Mesh& mesh,
 						})) {
 							continue;
 						}
-						std::vector<int> faceNodes;
-						for (int localNode : face) {
-							faceNodes.push_back(nodes[localNode]);
-						}
-						std::sort(faceNodes.begin(), faceNodes.end());
-						const auto inserted = partitions[2 * axis + side].insert(std::move(faceNodes));
+						const auto inserted = partitions[2 * axis + side].insert(faceNodes);
 						if (!inserted.second) {
 							throw std::invalid_argument("Periodic BC found a repeated face on an outer plane");
 						}
@@ -113,16 +114,16 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 		}
 		return node;
 	};
-	int anchor = -1;
+	int corner = -1;
 	for (int node = 0; node < x.cols(); ++node) {
 		if ((x.col(node) - min).cwiseAbs().maxCoeff() <= tol) {
-			if (anchor >= 0) {
+			if (corner >= 0) {
 				throw std::invalid_argument("Periodic BC found multiple lower-left corner nodes");
 			}
-			anchor = node;
+			corner = node;
 		}
 	}
-	if (anchor < 0) {
+	if (corner < 0) {
 		throw std::invalid_argument("Periodic BC requires a lower-left corner node");
 	}
 
@@ -216,8 +217,8 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 	}
 	for (auto& [representative, nodes] : groups) {
 		BoundaryConditions::PeriodicClass group;
-		group.anchored = representative == root(anchor);
-		group.referenceNode = group.anchored ? anchor : nodes.front();
+		const bool cornerClass = representative == root(corner);
+		group.referenceNode = cornerClass ? corner : nodes.front();
 		int classAxes = -1;
 		std::set<int> classSides;
 		for (int node : nodes) {
@@ -244,7 +245,7 @@ void compilePeriodic(const PeriodicBc& periodic, const BoundarySpec& spec,
 			}
 		}
 		if (nodes.size() != (std::size_t{1} << std::popcount(static_cast<unsigned>(classAxes)))
-			|| (group.anchored && nodes.size() != (std::size_t{1} << dim))) {
+			|| (cornerClass && nodes.size() != (std::size_t{1} << dim))) {
 			throw std::invalid_argument("Periodic BC found an incomplete class at node "
 				+ std::to_string(group.referenceNode));
 		}
