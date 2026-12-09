@@ -75,10 +75,10 @@ private:
 	double t1_;
 };
 
-// Sinusoidal: amp * sin(omega * t + phase). No envelope or ramp-in.
+// Sinusoidal: offset + amp * sin(omega * t + phase).
 class SineAmplitude : public AmplitudeCurve {
 public:
-	SineAmplitude(double omega, double phase, double amp);
+	SineAmplitude(double omega, double phase, double amp, double offset = 0.0);
 
 	double evaluate(double t) const override;
 
@@ -86,6 +86,7 @@ private:
 	double omega_;
 	double phase_;
 	double amp_;
+	double offset_;
 };
 
 // User-defined amplitude. The formula itself is hand-written in

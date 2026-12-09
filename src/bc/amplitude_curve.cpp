@@ -84,13 +84,13 @@ double QuinticPulseAmplitude::evaluate(double t) const
 	return s * s * s * (10.0 + s * (-15.0 + 6.0 * s));
 }
 
-SineAmplitude::SineAmplitude(double omega, double phase, double amp)
-	: omega_(omega), phase_(phase), amp_(amp)
+SineAmplitude::SineAmplitude(double omega, double phase, double amp, double offset)
+	: omega_(omega), phase_(phase), amp_(amp), offset_(offset)
 {}
 
 double SineAmplitude::evaluate(double t) const
 {
-	return amp_ * std::sin(omega_ * t + phase_);
+	return offset_ + amp_ * std::sin(omega_ * t + phase_);
 }
 
 UserAmplitude::UserAmplitude(std::unordered_map<std::string, double> params)

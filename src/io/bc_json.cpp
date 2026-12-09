@@ -117,7 +117,8 @@ std::unique_ptr<AmplitudeCurve> parseAmplitude(const json& j)
 		return std::make_unique<SineAmplitude>(
 			j.at("omega").get<double>(),
 			j.at("phase").get<double>(),
-			j.at("amp").get<double>());
+			j.at("amp").get<double>(),
+			j.value("offset", 0.0));
 	}
 	if (type == "user") {
 		// Optional "params" object — flat <string, double> map forwarded to
